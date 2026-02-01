@@ -34,10 +34,38 @@
 / {
     chosen {
       zmk,battery = &vbatt;
+      zmk,widgets = <&layer_status &battery_status &bongo_cat>;
     };
 
     vbatt: vbatt {
         compatible = "zmk,battery-nrf-vddh";
+    };
+};
+
+&oled {
+    status = "okay";
+    widgets {
+        layer_status: layer_status {
+            compatible = "zmk,widget-layer-status";
+            x = <0>;
+            y = <0>;
+            width = <128>;
+            height = <8>;
+        };
+        battery_status: battery_status {
+            compatible = "zmk,widget-battery-status";
+            x = <0>;
+            y = <8>;
+            width = <64>;
+            height = <8>;
+        };
+        bongo_cat: bongo_cat {
+            compatible = "zmk,widget-bongo-cat";
+            x = <0>;
+            y = <16>;
+            width = <128>;
+            height = <16>;
+        };
     };
 };
 
