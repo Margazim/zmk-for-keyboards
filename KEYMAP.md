@@ -53,9 +53,11 @@ Die Umlaute und `ß` sind über AltGr auf der linken Seite verfügbar. Die vier 
 |---|---|---|---|
 | 1 | Bluetooth löschen · Profil 0 · Profil 1 · Profil 2 · Profil 3 · Profil 4 |  | trans · trans · trans · trans · trans · Power (`K_PWR`) |
 | 2 | trans · Helligkeit + · Sättigung + · Farbton + · Effekt + · Geschwindigkeit + |  | trans × 6 |
-| 3 | trans · Helligkeit − · Sättigung − · Farbton − · trans · Geschwindigkeit − |  | trans × 6 |
-| 4 | trans × 6 | RGB an/aus · trans | trans × 6 |
+| 3 | trans · Helligkeit − · Sättigung − · Farbton − · trans · Geschwindigkeit − |  | Katze · Capybara · Frosch · Hamster · Banane · Tamagotchi |
+| 4 | trans × 6 | RGB an/aus · trans | Füttern · Spielen · trans × 4 |
 | Daumen | trans × 4 |  | trans × 4 |
+
+Die sechs Tasten rechts in Reihe 3 wählen den OLED-Modus auf beiden Hälften. Die Animation reagiert auf Tastendrücke und wandert in kleinen Schritten von einem OLED zum anderen. In Tamagotchi-Modus zeigen `H` und `J` Hunger und Stimmung; Füttern hebt den Hungerwert um 25, Spielen die Stimmung um 25 und senkt den Hungerwert um 5. Der Zustand wird in den Controller-Einstellungen gespeichert.
 
 ## US-International-Zeichen
 

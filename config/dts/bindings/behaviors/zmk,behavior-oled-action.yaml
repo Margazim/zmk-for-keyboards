@@ -1,0 +1,8 @@
+# Copyright (c) 2026 Lily58 configuration contributors
+# SPDX-License-Identifier: MIT
+
+description: Lily58 OLED animation and Tamagotchi controls
+
+compatible: "zmk,behavior-oled-action"
+
+include: one_param.yaml

@@ -1,0 +1,4 @@
+name: lily58-config
+build:
+  settings:
+    board_root: .
