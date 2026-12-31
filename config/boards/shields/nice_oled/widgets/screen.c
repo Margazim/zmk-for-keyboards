@@ -55,34 +55,6 @@ struct battery_state {
     uint8_t level;
     bool usb_present;
 };
-/**
- * @brief Dibuja el estado de la batería como texto "CENTRAL - PERIPHERAL".
- *
- * Esta función toma el estado de la batería del central y del periférico
- * y lo muestra como una cadena de texto simple en las coordenadas especificadas.
- */
-static void format_battery_text(const struct status_state *state, char *text, size_t size) {
-#if IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ALL) || \
-    IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_AND_CENTRAL)
-    if (CONFIG_NICE_OLED_SPLIT_TOTAL_DEVICES > 1) {
-        snprintf(text, size, "L%u R%u", (unsigned)state->batteries[0].level,
-                 (unsigned)state->batteries[1].level);
-    } else {
-        snprintf(text, size, "L%u", (unsigned)state->batteries[0].level);
-    }
-#elif IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ONLY)
-    if (CONFIG_NICE_OLED_SPLIT_TOTAL_DEVICES > 1) {
-        snprintf(text, size, "R%u", (unsigned)state->batteries[1].level);
-    } else {
-        snprintf(text, size, "R--");
-    }
-#else
-    ARG_UNUSED(state);
-    snprintf(text, size, "BAT --");
-#endif
-}
-
-//  FIN DE LA SECCIÓN REFACTORIZADA
 #endif
 
 #if IS_ENABLED(CONFIG_NICE_OLED_WIDGET_LAYER)
@@ -748,35 +720,58 @@ static struct zmk_widget_hid_indicators hid_indicators_widget;
  **/
 
 static void draw_canvas(lv_obj_t *widget, lv_color_t cbuf[], const struct status_state *state) {
-    ARG_UNUSED(cbuf);
     lv_obj_t *canvas = lv_obj_get_child(widget, 0);
-    char line0[12] = "BT1:--";
-    char line1[12] = "BASE";
-    char line2[16] = "L-- R--";
+    char line0[8] = "BT1-";
+    char line1[8] = "BASE";
+    char line2[8] = "L--";
+    char line3[8] = "R--";
+    const char *status[4] = {line0, line1, line2, line3};
+    uint8_t battery = 0;
 
     if (state->selected_endpoint.transport == ZMK_TRANSPORT_USB) {
-        snprintk(line0, sizeof(line0), "USB:OK");
+        snprintk(line0, sizeof(line0), "USB");
     } else {
-        snprintk(line0, sizeof(line0), "BT%d:%s", state->active_profile_index + 1,
-                 state->active_profile_connected ? "OK" : "--");
+        snprintk(line0, sizeof(line0), "BT%d%c", state->active_profile_index + 1,
+                 state->active_profile_connected ? '+' : '-');
     }
 
-    if (state->layer_label && state->layer_label[0]) {
-        snprintk(line1, sizeof(line1), "%s", state->layer_label);
-        to_uppercase(line1);
-    } else {
-        snprintk(line1, sizeof(line1), "LAYER %d", state->layer_index);
+    switch (state->layer_index) {
+    case 1:
+        snprintk(line1, sizeof(line1), "LOW");
+        break;
+    case 2:
+        snprintk(line1, sizeof(line1), "UPR");
+        break;
+    case 3:
+        snprintk(line1, sizeof(line1), "ADJ");
+        break;
+    default:
+        snprintk(line1, sizeof(line1), "BASE");
+        break;
     }
 
 #if IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ALL) ||                     \
     IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_AND_CENTRAL) ||             \
     IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ONLY)
-    format_battery_text(state, line2, sizeof(line2));
+    if (CONFIG_NICE_OLED_SPLIT_TOTAL_DEVICES > 1) {
+        if (state->batteries[0].level > 0) {
+            snprintk(line2, sizeof(line2), "L%02u", (unsigned)state->batteries[0].level);
+            battery = state->batteries[0].level;
+        }
+        if (state->batteries[1].level > 0) {
+            snprintk(line3, sizeof(line3), "R%02u", (unsigned)state->batteries[1].level);
+            battery = battery == 0 ? state->batteries[1].level
+                                   : MIN(battery, state->batteries[1].level);
+        }
+    }
 #else
-    snprintk(line2, sizeof(line2), "BAT %u%%", (unsigned)state->battery);
+    snprintk(line2, sizeof(line2), "B%02u", (unsigned)state->battery);
+    battery = state->battery;
 #endif
 
-    lily58_oled_draw(canvas, line0, line1, line2);
+    bool connected = state->selected_endpoint.transport == ZMK_TRANSPORT_USB ||
+                     state->active_profile_connected;
+    lily58_oled_draw(canvas, cbuf, status, connected, battery);
 }
 
 void lily58_oled_refresh_screen(void) {
@@ -1011,6 +1006,7 @@ int zmk_widget_screen_init(struct zmk_widget_screen *widget, lv_obj_t *parent) {
     lv_canvas_set_buffer(canvas, widget->cbuf, CANVAS_HEIGHT, CANVAS_WIDTH, LV_IMG_CF_TRUE_COLOR);
 
     sys_slist_append(&widgets, &widget->node);
+    lily58_oled_init(widget->obj);
 
     widget_battery_status_init();
 
@@ -1094,8 +1090,6 @@ int zmk_widget_screen_init(struct zmk_widget_screen *widget, lv_obj_t *parent) {
     zmk_widget_sleep_status_init(&sleep_status_widget, canvas);
     lv_obj_align(zmk_widget_sleep_status_obj(&sleep_status_widget), LV_ALIGN_TOP_LEFT, CONFIG_NICE_OLED_WIDGET_SLEEP_STATUS_CUSTOM_X, CONFIG_NICE_OLED_WIDGET_SLEEP_STATUS_CUSTOM_Y);
 #endif
-
-    lily58_oled_init();
 
     return 0;
 }

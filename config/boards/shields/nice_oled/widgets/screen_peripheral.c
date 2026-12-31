@@ -45,18 +45,23 @@ static struct zmk_widget_luna luna_widget;
  **/
 
 static void draw_canvas(lv_obj_t *widget, lv_color_t cbuf[], const struct status_state *state) {
-    ARG_UNUSED(cbuf);
     lv_obj_t *canvas = lv_obj_get_child(widget, 0);
-    char line0[12] = "RIGHT";
-    char line1[12] = "WAITING";
-    char line2[16] = "BAT --";
+    char line0[8] = "RGT";
+    char line1[8] = "WAIT";
+    char line2[8] = "B--";
+    char line3[8] = "--";
+    const char *status[4] = {line0, line1, line2, line3};
 
     if (state->connected) {
-        snprintk(line1, sizeof(line1), "SPLIT OK");
+        snprintk(line1, sizeof(line1), "LINK");
     }
-    snprintk(line2, sizeof(line2), state->charging ? "CHG %u%%" : "BAT %u%%",
-             (unsigned)state->battery);
-    lily58_oled_draw(canvas, line0, line1, line2);
+    if (state->battery > 0) {
+        snprintk(line2, sizeof(line2), "B%02u", (unsigned)state->battery);
+    }
+    if (state->charging) {
+        snprintk(line3, sizeof(line3), "CHG");
+    }
+    lily58_oled_draw(canvas, cbuf, status, state->connected, state->battery);
 }
 
 void lily58_oled_refresh_screen(void) {
@@ -159,6 +164,7 @@ int zmk_widget_screen_init(struct zmk_widget_screen *widget, lv_obj_t *parent) {
     lv_canvas_set_buffer(canvas, widget->cbuf, CANVAS_HEIGHT, CANVAS_WIDTH, LV_IMG_CF_TRUE_COLOR);
 
     sys_slist_append(&widgets, &widget->node);
+    lily58_oled_init(widget->obj);
 
     widget_battery_status_init();
     widget_peripheral_status_init();
@@ -173,8 +179,6 @@ int zmk_widget_screen_init(struct zmk_widget_screen *widget, lv_obj_t *parent) {
     zmk_widget_sleep_status_init(&sleep_status_widget, canvas);
     lv_obj_align(zmk_widget_sleep_status_obj(&sleep_status_widget), LV_ALIGN_TOP_LEFT, CONFIG_NICE_OLED_WIDGET_SLEEP_STATUS_CUSTOM_X, CONFIG_NICE_OLED_WIDGET_SLEEP_STATUS_CUSTOM_Y);
 #endif
-
-    lily58_oled_init();
 
     return 0;
 }

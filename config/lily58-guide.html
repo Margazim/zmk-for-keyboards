@@ -70,7 +70,7 @@
     .oleds { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
     .oled-card { padding:14px; background:var(--surface-2); border:1px solid var(--line); border-radius:14px; }
     .oled-title { display:flex; justify-content:space-between; color:var(--muted); font-size:12px; margin-bottom:9px; }
-    canvas.oled { display:block; width:min(100%,512px); height:auto; aspect-ratio:4; image-rendering:pixelated; background:#05080b; border:1px solid #52616c; border-radius:7px; }
+    canvas.oled { display:block; width:min(100%,96px); height:auto; aspect-ratio:1 / 4; image-rendering:pixelated; background:#05080b; border:1px solid #52616c; border-radius:7px; }
     .sim-state { display:flex; justify-content:space-between; gap:12px; color:var(--muted); font-size:12px; margin-top:9px; }
     .sim-state strong { color:var(--text); font-weight:600; }
     .actions { margin-top:14px; }
@@ -148,31 +148,29 @@
     <div class="card">
       <div class="preview-head">
         <div>
-          <h2>128 × 32 Pixel · links Status, rechts Animation</h2>
-          <p class="hint">Jeder simulierte Tastendruck bewegt die Figur weiter. Nach vier Schritten wechselt sie zur anderen Hälfte.</p>
+          <h2>OLED-Spielwiese &middot; 32 &times; 128 Pixel</h2>
+          <p class="hint">Beide Hochkant-Displays zeigen dieselbe kleine Welt. Die Figur wandert &uuml;ber eine Schleuse von einer Tastaturh&auml;lfte zur anderen.</p>
         </div>
-        <div class="mode-tabs" id="mode-tabs" role="group" aria-label="OLED-Modus wählen"></div>
+        <div class="mode-tabs" id="mode-tabs" role="group" aria-label="OLED-Modus w&auml;hlen"></div>
       </div>
       <div class="oleds">
         <section class="oled-card">
-          <div class="oled-title"><span>LINKS · CENTRAL</span><span id="left-frame">0 / 7</span></div>
-          <canvas class="oled" id="left-oled" width="128" height="32" aria-label="Vorschau des linken OLED"></canvas>
-          <div class="sim-state"><strong id="left-caption">BT1:OK · BASE · L88 R76</strong><span>USB / Bluetooth</span></div>
+          <div class="oled-title"><span>LINKS &middot; CENTRAL</span><span id="left-frame">0 / 31</span></div>
+          <canvas class="oled" id="left-oled" width="32" height="128" aria-label="Hochkant-Vorschau des linken OLED"></canvas>
+          <div class="sim-state"><strong id="left-caption">Spielwiese &middot; aktiv</strong><span>Spielszene</span></div>
         </section>
         <section class="oled-card">
-          <div class="oled-title"><span>RECHTS · PERIPHERAL</span><span id="right-frame">0 / 7</span></div>
-          <canvas class="oled" id="right-oled" width="128" height="32" aria-label="Vorschau des rechten OLED"></canvas>
-          <div class="sim-state"><strong id="right-caption">RIGHT · SPLIT OK · BAT 76%</strong><span>Split-Verbindung</span></div>
+          <div class="oled-title"><span>RECHTS &middot; PERIPHERAL</span><span id="right-frame">0 / 31</span></div>
+          <canvas class="oled" id="right-oled" width="32" height="128" aria-label="Hochkant-Vorschau des rechten OLED"></canvas>
+          <div class="sim-state"><strong id="right-caption">Wartet am Tor</strong><span>&Uuml;bergabe</span></div>
         </section>
       </div>
       <div class="actions">
         <button class="action primary" id="type-step" type="button">Tastendruck simulieren</button>
-      <button class="action" id="reset-step" type="button">Zurück zu Start</button>
-        <button class="action" id="feed" type="button">Füttern</button>
-        <button class="action" id="play" type="button">Spielen</button>
+        <button class="action" id="reset-step" type="button">Spielwiese zur&uuml;cksetzen</button>
       </div>
-      <p class="pet-bars" id="pet-stats" aria-live="polite">Tamagotchi · Hunger 75 · Stimmung 70</p>
-      <p class="small">Die Vorschau zeichnet beide Bildflächen bei jedem Schritt vollständig neu. Dadurch bleiben keine Pixel aus dem vorherigen Frame stehen. Im normalen Modus bleibt die linke Statusspalte für Verbindung, Ebene und Akkus reserviert.</p>
+      <p class="pet-bars" id="pet-stats" aria-live="polite">Stimmung 72 &middot; Energie 78 &middot; tippen weckt die Figur</p>
+      <p class="small">Alle sechs Figuren laufen, reagieren auf Tastenaktivit&auml;t und schlafen nach einer Weile Ruhe ein. Im Modus &quot;Config&quot; erscheinen Verbindung, Ebene und Akkus kompakt direkt auf dem jeweiligen OLED. Der Simulator zeichnet jeden Frame vollst&auml;ndig neu.</p>
     </div>
   </section>
 </main>
@@ -249,7 +247,7 @@ const layers = [
       [["—","trans"],["—","trans"],["—","trans"],["—","trans"],["—","trans"],["Power","K_PWR"]],
       [["—","trans"],["—","trans"],["—","trans"],["—","trans"],["—","trans"],["—","trans"]],
       [["Katze","OLED 1"],["Capy","OLED 2"],["Frosch","OLED 3"],["Hamster","OLED 4"],["Banane","OLED 5"],["Tama","OLED 6"]],
-      [["Füttern","OLED 7"],["Spielen","OLED 8"],["—","trans"],["—","trans"],["—","trans"],["—","trans"]]
+      [["Config","OLED 7"],["—","trans"],["—","trans"],["—","trans"],["—","trans"],["—","trans"]]
     ],
     center: [["RGB","An/Aus"],["—","trans"]],
     leftThumbs: [["—","trans"],["—","trans"],["—","trans"],["—","trans"]],
@@ -259,7 +257,7 @@ const layers = [
 
 const layerHint = document.getElementById("layer-hint");
 const layerName = document.getElementById("layer-name");
-const layerShort = ["BASE", "LOWER", "UPPER", "ADJUST"];
+const layerShort = ["BASE", "LOW", "UPR", "ADJ"];
 let activeLayer = 0;
 function keyButton(item) {
   const [main, sub = ""] = item;
@@ -308,131 +306,146 @@ document.querySelectorAll(".tab").forEach(tab => tab.addEventListener("click", (
 }));
 
 const sprites = {
-  cat: ["...##............##...","..####..........####..",".######........######.","######################","##.################.##","##.###.##....##.###.##","##.###.##....##.###.##","##.################.##",".####################.","..##################..","...##..########..##...","...###..........###..."],
-  capy: ["......########......","....############....","..################..",".##################.","####################","##...####..####...##","##...############.##","##....##########...##",".##################..","..################..","...####......####...","...###........###...."],
-  frog: ["...####......####...","..######....######..",".##################.","####################","##..##.########.##..##","##..##.########.##..##",".##################.","..################..","...##############...","....############....","...###........###...","..###..........###..."],
-  hamster: ["..###............###..",".#####..........#####.","######################","##..##.########.##..##","##..##.########.##..##","##....##########....##",".####################.","..##################..","...################...","....###..####..###....","....###..####..###....",".....##........##....."],
-  banana: [".....##########.......","....############......","...#############......","..#############.......",".#############........",".############.........","..###########..........","...#########...........","....#######............",".....#####.............","......###..............",".......#..............."],
-  tama: [".....############.....","...################...","..##################..",".####################.","##....############..##","##....############..##","##..................##","##....############..##",".####################.","..########..########..","...######....######...","....###........###...."]
+  cat: ["...##........##...", "..####......####..", ".######....######.", ".################.", "##################", "##.############.##", "##.###.####.###.##", "##.############.##", ".################.", "..##############..", "...############...", "...##..####..##...", "..###.......###...", ".##..........##..."],
+  capy: ["......####........", "...##########.....", "..##############..", ".################.", "##################", "##################", "##.##############.", "##.##############.", "##################", ".################.", "..##############..", "...############...", "....##########....", ".....########....."],
+  frog: ["...####....####...", "..######..######..", ".######....######.", "..##############..", ".################.", "##.############.##", "##.############.##", ".################.", "..##############..", "...############...", "..##..######..##..", ".###........###...", "..##........##....", "...#........#....."],
+  hamster: ["....##......##....", "...####....####...", "..##############..", ".################.", "##################", "##.############.##", "##.###.####.###.##", "##.############.##", ".################.", "..##############..", "...############...", "...##..####..##...", "...###......###...", "....##......##...."],
+  banana: ["........##........", "......#####.......", "....########......", "...##########.....", "..############....", ".##############...", "################..", ".##############...", "..############....", "...##########.....", "....########......", "......######......", ".......####.......", "........##........"],
+  tamagotchi: ["......######......", "....############..", "..##############..", ".################.", "##################", "##.############.##", "##.############.##", "##.##........##.##", "##.##........##.##", "##.############.##", ".################.", "..##############..", "....##########....", "......######......"]
 };
-const modeNames = ["CAT RUN", "CAPY", "FROG", "HAMSTER", "BANANA", "TAMA"];
-let mode = 0;
-let movement = 0;
-let idleFrame = 0;
-let hunger = 75;
-let mood = 70;
+const modeNames = ["CAT", "CAPYBARA", "FROG", "HAMSTER", "BANANA", "TAMAGOTCHI", "CONFIG"];
+const petLabels = ["CAT", "CAPY", "FROG", "HAM", "BANA", "TAMA"];
+const petKeys = ["cat", "capy", "frog", "hamster", "banana", "tamagotchi"];
 const leftCanvas = document.getElementById("left-oled");
 const rightCanvas = document.getElementById("right-oled");
-const pixel = (ctx,x,y,w=1,h=1,color="#e9f2ee") => { ctx.fillStyle=color; ctx.fillRect(x,y,w,h); };
-function text(ctx,value,x,y,width=42) {
-  ctx.save(); ctx.beginPath(); ctx.rect(x,y,width,8); ctx.clip();
-  ctx.fillStyle="#e9f2ee"; ctx.font="8px monospace"; ctx.textBaseline="top"; ctx.fillText(value,x,y); ctx.restore();
+const leftCtx = leftCanvas.getContext("2d");
+const rightCtx = rightCanvas.getContext("2d");
+
+let mode = 0;
+let selectedPetIndex = 0;
+let gameStep = 0;
+let idleFrame = 0;
+let activity = 0;
+let mood = 72;
+let energy = 78;
+let lastActivity = performance.now();
+let lastMove = lastActivity;
+let lastEnergy = lastActivity;
+let lastMoodDecay = lastActivity;
+let outOfBounds = false;
+const fg = "#e9f2ee";
+const bg = "#05080b";
+
+function rect(ctx, x, y, w = 1, h = 1, on = true) {
+  if (x < 0 || y < 0 || x + w > 32 || y + h > 128) outOfBounds = true;
+  ctx.fillStyle = on ? fg : bg; ctx.fillRect(x, y, w, h);
 }
-function line(ctx,x1,y1,x2,y2) {
-  ctx.strokeStyle="#e9f2ee"; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(x1+.5,y1+.5); ctx.lineTo(x2+.5,y2+.5); ctx.stroke();
+function line(ctx, x1, y1, x2, y2) {
+  if ([x1, x2].some(x => x < 0 || x > 31) || [y1, y2].some(y => y < 0 || y > 127)) outOfBounds = true;
+  ctx.strokeStyle = fg; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x1 + .5, y1 + .5); ctx.lineTo(x2 + .5, y2 + .5); ctx.stroke();
 }
-function bitmap(ctx,rows,x,y,scale=2) {
-  rows.forEach((row,ry) => [...row].forEach((value,rx) => { if (value==="#") pixel(ctx,x+rx*scale,y+ry*scale,scale,scale); }));
+function label(ctx, value, x, y) {
+  if (x < 0 || x + value.length * 8 > 32 || y < 0 || y + 8 > 128) outOfBounds = true;
+  ctx.fillStyle = fg; ctx.font = "8px monospace"; ctx.textBaseline = "top"; ctx.fillText(value, x, y);
 }
-function portal(ctx,frame) {
-  const x=70,y=8;
-  line(ctx,x,y+2,x,y+18); line(ctx,x,y+2,x+10,y); line(ctx,x,y+18,x+10,y+20); line(ctx,x+10,y,x+10,y+20);
-  line(ctx,x+18,y+10,x+38,y+10); line(ctx,x+32,y+5,x+38,y+10); line(ctx,x+32,y+15,x+38,y+10);
-  if(frame&1){pixel(ctx,x+46,y+3,2,2);pixel(ctx,x+50,y+14,2,2);}
+function bitmap(ctx, rows, x, y) { rows.forEach((row, ry) => [...row].forEach((value, rx) => { if (value === "#") rect(ctx, x + rx, y + ry); })); }
+function star(ctx, x, y, frame) { line(ctx,x-2,y,x+2,y); line(ctx,x,y-2,x,y+2); if(frame&1) rect(ctx,x-1,y-1,2,2); }
+function dreamStar(ctx,x,y,frame) { star(ctx,x,y-((frame/3)&1),frame); }
+function plant(ctx,x,y,flip) { line(ctx,x+2,y+8,x+2,y+2); line(ctx,x+2,y+5,x+(flip?0:4),y+3); line(ctx,x+2,y+7,x+(flip?4:0),y+5); rect(ctx,x+1,y+9,3,1); }
+function habitat(ctx,pet,frame) {
+  for(let i=0;i<5;i++){const y=16+i*22;const x=((i+pet)&1)?2:25;plant(ctx,x,y,(i+Math.floor(frame/4))&1);}
+  if(pet===0){line(ctx,3,112,6,109);line(ctx,6,109,9,112);line(ctx,9,112,6,115);line(ctx,6,115,3,112);rect(ctx,5,111,2,2,false);}
+  else if(pet===1){line(ctx,2,116,10,116);line(ctx,18,116,29,116);line(ctx,7,120,16,120);line(ctx,21,120,28,120);}
+  else if(pet===2){line(ctx,10,117,18,117);line(ctx,12,118,16,118);dreamStar(ctx,23,112,frame);}
+  else if(pet===3){rect(ctx,5,116,2,2);rect(ctx,7,114,2,2);rect(ctx,9,116,2,2);}
+  else if(pet===4){dreamStar(ctx,8,116,frame);dreamStar(ctx,24,119,frame+1);}
+  else{line(ctx,10,118,22,118);rect(ctx,15,116,2,2);}
 }
-function petMeter(ctx,label,value,x,y,width) {
-  text(ctx,label,x,y-1,6); pixel(ctx,x+7,y+1,width,4);
-  const inside=(width-2)*Math.max(0,Math.min(100,value))/100;
-  ctx.fillStyle="#05080b"; ctx.fillRect(x+8+inside,y+2,width-2-inside,2);
+function transition(ctx,atTop,frame){const y=atTop?3:113;line(ctx,11,y+10,11,y+2);line(ctx,11,y+2,20,y+2);line(ctx,20,y+2,20,y+10);line(ctx,11,y+10,20,y+10);if(frame&1)star(ctx,24,y+6,frame);}
+function eye(ctx,x,y,closed){if(closed)rect(ctx,x,y+1,3,1);else rect(ctx,x+1,y,1,2,false);}
+function face(ctx,pet,x,y,frame,sleeping,tired,connected,localMood){
+  const closed=sleeping||tired||frame%23===0;
+  if(pet===0){eye(ctx,x+4,y+4,closed);eye(ctx,x+12,y+4,closed);rect(ctx,x+8,y+7,2,1,false);line(ctx,x+9,y+8,x+7,y+9);line(ctx,x+9,y+8,x+11,y+9);line(ctx,x+1,y+8,x+5,y+9);line(ctx,x+13,y+9,x+17,y+8);line(ctx,x+1,y+9,x+5,y+10);}
+  else if(pet===1){eye(ctx,x+5,y+4,closed);rect(ctx,x+14,y+6,2,2,false);rect(ctx,x+15,y+6);line(ctx,x+12,y+8,x+14,y+8);}
+  else if(pet===2){eye(ctx,x+3,y+1,closed);eye(ctx,x+12,y+1,closed);line(ctx,x+6,y+8,x+12,y+8);line(ctx,x+6,y+8,x+5,y+7);line(ctx,x+12,y+8,x+13,y+7);}
+  else if(pet===3){eye(ctx,x+4,y+4,closed);eye(ctx,x+12,y+4,closed);rect(ctx,x+8,y+7,2,2,false);rect(ctx,x+3,y+7,2,2,false);rect(ctx,x+13,y+7,2,2,false);}
+  else if(pet===4){eye(ctx,x+5,y+5,closed);eye(ctx,x+12,y+5,closed);line(ctx,x+7,y+8,x+11,y+8);line(ctx,x+7,y+8,x+6,y+7);line(ctx,x+11,y+8,x+12,y+7);}
+  else{eye(ctx,x+6,y+6,closed);eye(ctx,x+11,y+6,closed);rect(ctx,x+8,y+9,2,1,false);}
+  if(sleeping){dreamStar(ctx,x+21,Math.max(4,y-7),frame);label(ctx,"z",x+17,Math.max(0,y-7));}
+  else if(localMood>88&&(frame&3)===0)dreamStar(ctx,x+21,y+2,frame);
+  else if(localMood<55&&frame%12<6)line(ctx,x+8,y+9,x+11,y+9);
+  if(!connected){line(ctx,25,4,29,8);line(ctx,29,4,25,8);}
 }
-function drawTama(ctx,frame) {
-  const x=78+((frame&1)?1:0); bitmap(ctx,sprites.tama,x,3,1);
-  ctx.fillStyle="#05080b"; ctx.fillRect(x+7,10,2,2);ctx.fillRect(x+16,10,2,2);
-  petMeter(ctx,"H",hunger,52,21,33);petMeter(ctx,"J",mood,91,21,29);
-  if(frame&2){ctx.fillStyle="#05080b";ctx.fillRect(x+11,15,3,1);}
+function drawPet(ctx,pet,x,y,frame,sleeping,connected,battery,localEnergy,localActivity){
+  bitmap(ctx,sprites[petKeys[pet]],x,y);face(ctx,pet,x,y,frame,sleeping,localEnergy<25,connected,mood);
+  if(pet===0){const lift=(Math.floor(frame/3))&1;line(ctx,x+17,y+12,x+19,y+10-lift);line(ctx,x+19,y+10-lift,x+18,y+8-lift);}
+  else if(pet===1){line(ctx,x+14,y+7,x+16,y+5);line(ctx,x+16,y+5,x+18,y+5);if((frame&7)<3)rect(ctx,x+18,y+4,1,1,false);}
+  else if(pet===2){rect(ctx,x+8,y+10,3,1,(frame&3)===0);}
+  else if(pet===3){line(ctx,x+2,y+9,x,y+8);line(ctx,x+15,y+9,x+17,y+8);rect(ctx,x+8,y+11,2,1,(frame&3)<2);}
+  else if(pet===4){line(ctx,x+2,y+8,x,y+6+(frame&1));line(ctx,x+15,y+8,x+17,y+6+((frame+1)&1));}
+  else{line(ctx,x+8,y+1,x+8,y-2);line(ctx,x+8,y-2,x+10,y-3);if(frame&1)rect(ctx,x+11,y-1);}
+  if(!sleeping){const step=(Math.floor(frame/2)+localActivity)&3;rect(ctx,x+3,y+12,3,step<2?(step===0?2:1):(step===2?1:2));rect(ctx,x+13,y+12,3,step<2?(step===0?1:2):(step===2?2:1));if((localActivity&3)===0&&(frame&1))dreamStar(ctx,x+22,y+4,frame);}
+  if(battery>0&&battery<15){line(ctx,2,4,7,4);line(ctx,2,7,7,7);line(ctx,2,4,2,7);line(ctx,7,4,7,7);rect(ctx,4,5,2,1,frame&1);}
 }
-function drawThemeDetail(ctx,key,x,y,frame) {
-  if(key==="cat"){
-    line(ctx,x+1,y+19,x-4,y+15);line(ctx,x-4,y+15,x-2,y+10);ctx.fillStyle="#05080b";ctx.fillRect(x+12,y+9,3,4);ctx.fillRect(x+33,y+9,3,4);ctx.fillRect(x+23,y+15,3,2);line(ctx,x+24,y+17,x+20,y+19);line(ctx,x+24,y+17,x+28,y+19);line(ctx,x+3,y+17,x+12,y+18);line(ctx,x+36,y+18,x+45,y+17);if(frame&1)line(ctx,x+36,y+4,x+43,y+1);
-  } else if(key==="capy"){
-    line(ctx,x+43,y+5,x+50,y+9);line(ctx,x+50,y+9,x+48,y+16);line(ctx,x+48,y+16,x+40,y+18);line(ctx,x+40,y+18,x+37,y+12);line(ctx,x+37,y+12,x+43,y+5);
-    ctx.fillStyle="#05080b";ctx.fillRect(x+43,y+9,2,2);ctx.fillRect(x+44,y+14,2,2);ctx.fillRect(x+40,y+11,2,2);ctx.fillRect(x+10,y+9,2,3);ctx.fillRect(x+35,y+12,4,3);pixel(ctx,x+37,y+12,1,1);
-  } else if(key==="frog"){
-    line(ctx,x-3,y+23,x+44,y+23);pixel(ctx,x+3,y+24,4,3);pixel(ctx,x+35,y+24,4,3);ctx.fillStyle="#05080b";ctx.fillRect(x+11,y+7,3,3);ctx.fillRect(x+26,y+7,3,3);ctx.fillRect(x+16,y+16,9,2);
-  } else if(key==="hamster"){
-    line(ctx,x+43,y+3,x+51,y+11);line(ctx,x+51,y+11,x+43,y+19);line(ctx,x+43,y+19,x+35,y+11);line(ctx,x+35,y+11,x+43,y+3);ctx.fillStyle="#05080b";ctx.fillRect(x+41,y+9,4,4);ctx.fillRect(x+12,y+8,3,3);ctx.fillRect(x+30,y+8,3,3);ctx.fillRect(x+22,y+13,3,2);ctx.fillRect(x+7,y+15,3,2);ctx.fillRect(x+35,y+15,3,2);if(frame&1)line(ctx,x+36,y+5,x+49,y+17);
-  } else if(key==="banana"){
-    ctx.fillStyle="#05080b";ctx.fillRect(x+16,y+10,3,3);ctx.fillRect(x+28,y+10,3,3);ctx.fillRect(x+21,y+16,7,2);line(ctx,x+46,y+2,x+51,y+2);line(ctx,x+48,y+4,x+48,y+7);line(ctx,x+41,y+4,x+44,y+4);line(ctx,x+42,y+3,x+42,y+6);line(ctx,x+36,y+17,x+40,y+17);line(ctx,x+38,y+15,x+38,y+19);
-  }
+function drawConfig(ctx,central){
+  const status=central?["BT1+",layerShort[activeLayer],"L88","R76"]:["RGT","LINK","B76","CHG"];
+  label(ctx,"CFG",0,2);line(ctx,2,13,29,13);status.forEach((value,i)=>label(ctx,value,0,19+i*14));
+  label(ctx,"PET",0,78);label(ctx,petLabels[selectedPetIndex],0,90);label(ctx,`M${mood}`,0,104);label(ctx,`E${energy}`,0,118);
 }
-function render(ctx,isCentral) {
-  ctx.clearRect(0,0,128,32);ctx.fillStyle="#05080b";ctx.fillRect(0,0,128,32);
-  text(ctx,isCentral?"BT1:OK":"RIGHT",2,1,45);
-  text(ctx,isCentral?layerShort[activeLayer]:"SPLIT OK",2,11,49);
-  text(ctx,isCentral?"L88R76":"BAT 76%",2,22,49);
-  pixel(ctx,51,0,1,32);
-  const phase=movement%8;const frame=idleFrame;
-  if(mode===5){drawTama(ctx,frame);return;}
-  const visible=isCentral?phase<4:phase>=4;
-  if(!visible){portal(ctx,movement+frame);return;}
-  const key=["cat","capy","frog","hamster","banana"][mode];
-  const x=54+(phase%4)*5,y=4+((frame&1)?1:0);
-  bitmap(ctx,sprites[key],x,y,2);drawThemeDetail(ctx,key,x,y,movement+frame);
+function drawGame(ctx,central,now){
+  const pet=selectedPetIndex;const phase=gameStep%32;const idle=now-lastActivity;const sleeping=idle>=15000;
+  const here=central?phase<16:phase>=16;const path=central?phase:phase-16;let y=sleeping?53:7+path*6;
+  const pose=(Math.floor(idleFrame/3)+activity)%8;const reacting=idle<900;
+  if(!sleeping&&reacting&&(pose===1||pose===2))y=Math.max(3,y-5);else if(!sleeping&&pose===5&&path%3===1)y=Math.min(108,y+2);
+  const x=6+((pose===3||pose===4||pose===6)?1:0);habitat(ctx,pet,idleFrame);
+  if(here)drawPet(ctx,pet,x,y,idleFrame,sleeping,true,central?88:76,energy,activity);else transition(ctx,!central,idleFrame);
+  return sleeping;
 }
-function updateOleds() {
-  render(leftCanvas.getContext("2d"),true);render(rightCanvas.getContext("2d"),false);
-  document.documentElement.dataset.oledMode = String(mode);
-  document.documentElement.dataset.oledStep = String(movement % 8);
-  document.documentElement.dataset.oledLayer = String(activeLayer);
-  const phase=movement%8;
-  document.documentElement.dataset.leftPet=String(mode===5 || phase<4);
-  document.documentElement.dataset.rightPet=String(mode===5 || phase>=4);
-  document.getElementById("left-frame").textContent=`${movement%8} / 7`;
-  document.getElementById("right-frame").textContent=`${movement%8} / 7`;
-  document.getElementById("left-caption").textContent=`BT1:OK \u00b7 ${layerShort[activeLayer]} \u00b7 L88R76`;
-  document.getElementById("right-caption").textContent="RIGHT \u00b7 SPLIT OK \u00b7 BAT 76%";
-  document.getElementById("pet-stats").textContent=`Tamagotchi · Hunger ${hunger} · Stimmung ${mood}`;
+function render(ctx,central,now){ctx.fillStyle=bg;ctx.fillRect(0,0,32,128);return drawGame(ctx,central,now);}
+function updateOleds(now=performance.now()){
+  outOfBounds=false;let leftSleeping=false;let rightSleeping=false;
+  if(mode===6){leftCtx.fillStyle=bg;leftCtx.fillRect(0,0,32,128);rightCtx.fillStyle=bg;rightCtx.fillRect(0,0,32,128);drawConfig(leftCtx,true);drawConfig(rightCtx,false);}
+  else{leftSleeping=render(leftCtx,true,now);rightSleeping=render(rightCtx,false,now);}
+  const phase=gameStep%32;const leftPet=mode<6&&phase<16;const rightPet=mode<6&&phase>=16;
+  document.documentElement.dataset.oledMode=String(mode);document.documentElement.dataset.oledStep=String(phase);document.documentElement.dataset.oledLayer=String(activeLayer);
+  document.documentElement.dataset.leftPet=String(leftPet);document.documentElement.dataset.rightPet=String(rightPet);
+  document.documentElement.dataset.leftSleeping=String(leftSleeping);document.documentElement.dataset.rightSleeping=String(rightSleeping);document.documentElement.dataset.oob=String(outOfBounds);
+  document.getElementById("left-frame").textContent=`${phase} / 31`;document.getElementById("right-frame").textContent=`${phase} / 31`;
+  document.getElementById("left-caption").textContent=leftSleeping?"Schl\u00e4ft \u00b7 tr\u00e4umt":"Spielwiese \u00b7 aktiv";
+  document.getElementById("right-caption").textContent=rightSleeping?"Schl\u00e4ft \u00b7 tr\u00e4umt":(rightPet?"Figur angekommen":"Wartet am Tor");
+  document.getElementById("pet-stats").textContent=`Stimmung ${mood} \u00b7 Energie ${energy} \u00b7 tippen weckt die Figur`;
   document.querySelectorAll(".mode").forEach(button=>button.setAttribute("aria-pressed",String(Number(button.dataset.mode)===mode)));
 }
-modeNames.forEach((name,index)=>{
-  const button=document.createElement("button");button.type="button";button.className="mode";button.dataset.mode=index;button.textContent=name;
-  button.addEventListener("click",()=>{mode=index;movement=0;updateOleds();});document.getElementById("mode-tabs").append(button);
-});
-document.getElementById("type-step").addEventListener("click",()=>{movement++;idleFrame++;updateOleds();});
-document.getElementById("reset-step").addEventListener("click",()=>{movement=0;idleFrame=0;updateOleds();});
-document.getElementById("feed").addEventListener("click",()=>{mode=5;hunger=Math.min(100,hunger+25);mood=Math.min(100,mood+2);updateOleds();});
-document.getElementById("play").addEventListener("click",()=>{mode=5;mood=Math.min(100,mood+25);hunger=Math.max(0,hunger-5);updateOleds();});
-renderLayer(0);updateOleds();
-const query = new URLSearchParams(window.location.search);
+function chooseMode(next){mode=next;if(next<6)selectedPetIndex=next;gameStep=0;lastActivity=performance.now();lastMove=lastActivity;updateOleds(lastActivity);}
+modeNames.forEach((name,index)=>{const button=document.createElement("button");button.type="button";button.className="mode";button.dataset.mode=index;button.textContent=name;button.addEventListener("click",()=>chooseMode(index));document.getElementById("mode-tabs").append(button);});
+document.getElementById("type-step").addEventListener("click",()=>{const now=performance.now();gameStep++;idleFrame++;activity++;lastActivity=now;lastMove=now;if(activity%8===0)mood=Math.min(100,mood+1);updateOleds(now);});
+document.getElementById("reset-step").addEventListener("click",()=>{mode=0;selectedPetIndex=0;gameStep=0;idleFrame=0;activity=0;mood=72;energy=78;lastActivity=performance.now();lastMove=lastActivity;lastEnergy=lastActivity;lastMoodDecay=lastActivity;updateOleds(lastActivity);});
+function animationTick(now=performance.now()){
+  const idle=now-lastActivity;const sleeping=idle>=15000;
+  if(!sleeping&&now-lastMove>=(idle<1800?240:720)){gameStep++;lastMove=now;}
+  if(sleeping&&now-lastEnergy>=8000){energy=Math.min(100,energy+1);lastEnergy=now;}else if(idle<1800&&now-lastEnergy>=30000){energy=Math.max(20,energy-1);lastEnergy=now;}
+  if(now-lastMoodDecay>=600000){mood=Math.max(45,mood-1);lastMoodDecay=now;}
+  idleFrame++;updateOleds(now);
+}
+window.setInterval(animationTick,200);renderLayer(0);updateOleds();
+const query=new URLSearchParams(window.location.search);
 if(query.get("view")==="oled")document.getElementById("tab-oled").click();
 if(query.has("layer"))document.querySelector(`.layer[data-layer="${Number(query.get("layer"))}"]`)?.click();
 if(query.has("mode"))document.querySelector(`.mode[data-mode="${Number(query.get("mode"))}"]`)?.click();
-if(query.has("step")){movement=Math.max(0,Number(query.get("step"))||0);updateOleds();}
-if(query.get("selftest")==="1") {
-  const layerCounts=[];
-  document.querySelectorAll(".layer").forEach(button=>{button.click();layerCounts.push(Number(document.documentElement.dataset.renderedKeys));});
-  document.querySelector('[data-layer="3"]').click();
-  const adjustStatus=Number(document.documentElement.dataset.oledLayer)===3;
-  document.querySelector('[data-layer="0"]').click();
-  document.querySelector('[data-mode="0"]').click();
-  document.getElementById("type-step").click();
-  const typingStep=Number(document.documentElement.dataset.oledStep);
-  for(let i=0;i<3;i++)document.getElementById("type-step").click();
-  const sideSwap=movement===4 && document.documentElement.dataset.leftPet==="false" && document.documentElement.dataset.rightPet==="true";
-  mode=0;movement=0;render(leftCanvas.getContext("2d"),true);
-  const oldPixel=leftCanvas.getContext("2d").getImageData(60,4,1,1).data[0];
-  mode=4;render(leftCanvas.getContext("2d"),true);
-  const clearedPixel=leftCanvas.getContext("2d").getImageData(60,4,1,1).data[0];
-  const redrawClearsPixels=oldPixel>200 && clearedPixel<20;
-  mode=0;movement=4;updateOleds();
-  document.querySelector('[data-mode="5"]').click();
-  document.getElementById("feed").click();
-  const feedWorks=hunger===100 && mood===72;
-  document.getElementById("play").click();
-  const playWorks=hunger===95 && mood===97;
-  const passed=layerCounts.length===4 && layerCounts.every(count=>count===58) && adjustStatus && typingStep===1 && sideSwap && redrawClearsPixels && feedWorks && playWorks;
-  document.documentElement.dataset.selftest=passed?"passed":JSON.stringify({layerCounts,adjustStatus,typingStep,sideSwap,redrawClearsPixels,feedWorks,playWorks});
-  movement=0;mode=0;hunger=75;mood=70;renderLayer(0);updateOleds();
+if(query.has("step")){gameStep=Math.max(0,Number(query.get("step"))||0);updateOleds();}
+if(query.get("selftest")==="1"){try{
+  const layerCounts=[];document.querySelectorAll(".layer").forEach(button=>{button.click();layerCounts.push(Number(document.documentElement.dataset.renderedKeys));});
+  document.querySelector('[data-layer="3"]').click();const adjustStatus=Number(document.documentElement.dataset.oledLayer)===3&&layers[3].right[3][0][0]==="Config";document.querySelector('[data-layer="0"]').click();
+  chooseMode(0);const start=performance.now();gameStep=0;updateOleds(start);const before=leftCtx.getImageData(8,8,1,1).data[0];chooseMode(4);gameStep=0;updateOleds(start+1);const after=leftCtx.getImageData(8,8,1,1).data[0];const redrawClears=before>200&&after<20;
+  chooseMode(0);gameStep=16;updateOleds(start+2);const sideSwap=document.documentElement.dataset.leftPet==="false"&&document.documentElement.dataset.rightPet==="true";
+  const typeBefore=gameStep;const moodBefore=mood;document.getElementById("type-step").click();const typingWake=gameStep===typeBefore+1&&mood>=moodBefore;
+  lastActivity=performance.now()-16000;energy=50;lastEnergy=performance.now()-9000;animationTick(performance.now());const energyRested=energy>50;const sleeping=document.documentElement.dataset.leftSleeping==="true"||document.documentElement.dataset.rightSleeping==="true";document.getElementById("type-step").click();const wake=document.documentElement.dataset.leftSleeping==="false"&&document.documentElement.dataset.rightSleeping==="false";
+  let allScenesFit=true;for(let pet=0;pet<6;pet++){chooseMode(pet);lastActivity=start;for(const step of [0,15,16,31]){gameStep=step;for(let frame=0;frame<32;frame++){idleFrame=frame;updateOleds(start+100);if(document.documentElement.dataset.oob!=="false")allScenesFit=false;}}lastActivity=start-16000;updateOleds(start);if(document.documentElement.dataset.oob!=="false")allScenesFit=false;}
+  chooseMode(6);mood=100;energy=100;updateOleds();const configMode=Number(document.documentElement.dataset.oledMode)===6&&document.querySelectorAll(".mode").length===7;const fit=document.documentElement.dataset.oob==="false"&&allScenesFit;
+  const passed=layerCounts.length===4&&layerCounts.every(count=>count===58)&&adjustStatus&&redrawClears&&sideSwap&&typingWake&&sleeping&&energyRested&&wake&&configMode&&fit;
+  document.documentElement.dataset.selftest=passed?"passed":JSON.stringify({layerCounts,adjustStatus,redrawClears,sideSwap,typingWake,sleeping,energyRested,wake,configMode,fit,oob:document.documentElement.dataset.oob});
+  mode=0;selectedPetIndex=0;gameStep=0;idleFrame=0;activity=0;mood=72;energy=78;lastActivity=performance.now();lastMove=lastActivity;updateOleds();
+}catch(error){document.documentElement.dataset.selftest="error:"+error.message;}
 }
 </script>
 </body>

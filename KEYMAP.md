@@ -6,5 +6,5 @@ Die interaktive Grafik zeigt die Tasten beider Hälften und lässt zwischen alle
 
 Die Y- und Z-Tasten bleiben absichtlich passend zu den US-Keycaps angeordnet. Der PC muss auf **United States-International** stehen; die deutsche Zeichenbelegung verwendet AltGr. Lower enthält außerdem das Numpad sowie Makros für gerade Anführungszeichen, Backtick und Tilde.
 
-Auf Adjust wählen die sechs rechten Tasten der dritten Reihe die OLED-Modi. Direkt darunter liegen **Füttern** und **Spielen** für das Tamagotchi. Die oberste rechte Taste sendet `K_PWR`, den System-Power-Tastencode. Ob der PC damit schläft, herunterfährt oder aufwacht, bestimmen Betriebssystem und Firmware; die Taste ist nicht auf Einschalten beschränkt.
+Auf Adjust wählen die sechs rechten Tasten der dritten Reihe die sechs Tiermodi. In der Reihe darunter wählt die erste rechte Taste `Config` (OLED 7); die übrigen Positionen sind transparent. Die Figuren laufen selbständig, reagieren aufs Tippen und regenerieren Energie im Schlaf. Manuelles Füttern oder Spielen gibt es nicht.
 \n
