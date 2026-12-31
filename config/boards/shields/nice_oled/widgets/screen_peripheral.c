@@ -45,15 +45,25 @@ static struct zmk_widget_luna luna_widget;
  **/
 
 static void draw_canvas(lv_obj_t *widget, lv_color_t cbuf[], const struct status_state *state) {
+    ARG_UNUSED(cbuf);
     lv_obj_t *canvas = lv_obj_get_child(widget, 0);
+    char line0[12] = "RIGHT";
+    char line1[12] = "WAITING";
+    char line2[16] = "BAT --";
 
-    // Draw widgets
-    draw_background(canvas);
-    draw_output_status(canvas, state);
-    draw_battery_status(canvas, state);
+    if (state->connected) {
+        snprintk(line1, sizeof(line1), "SPLIT OK");
+    }
+    snprintk(line2, sizeof(line2), state->charging ? "CHG %u%%" : "BAT %u%%",
+             (unsigned)state->battery);
+    lily58_oled_draw(canvas, line0, line1, line2);
+}
 
-    // Rotate for horizontal display
-    rotate_canvas(canvas, cbuf);
+void lily58_oled_refresh_screen(void) {
+    struct zmk_widget_screen *widget;
+    SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
+        draw_canvas(widget->obj, widget->cbuf, &widget->state);
+    }
 }
 
 /**
@@ -145,7 +155,8 @@ int zmk_widget_screen_init(struct zmk_widget_screen *widget, lv_obj_t *parent) {
 
     lv_obj_t *canvas = lv_canvas_create(widget->obj);
     lv_obj_align(canvas, LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_canvas_set_buffer(canvas, widget->cbuf, CANVAS_HEIGHT, CANVAS_HEIGHT, LV_IMG_CF_TRUE_COLOR);
+    lv_obj_set_size(canvas, CANVAS_HEIGHT, CANVAS_WIDTH);
+    lv_canvas_set_buffer(canvas, widget->cbuf, CANVAS_HEIGHT, CANVAS_WIDTH, LV_IMG_CF_TRUE_COLOR);
 
     sys_slist_append(&widgets, &widget->node);
 
@@ -163,7 +174,7 @@ int zmk_widget_screen_init(struct zmk_widget_screen *widget, lv_obj_t *parent) {
     lv_obj_align(zmk_widget_sleep_status_obj(&sleep_status_widget), LV_ALIGN_TOP_LEFT, CONFIG_NICE_OLED_WIDGET_SLEEP_STATUS_CUSTOM_X, CONFIG_NICE_OLED_WIDGET_SLEEP_STATUS_CUSTOM_Y);
 #endif
 
-    lily58_oled_init(widget->obj);
+    lily58_oled_init();
 
     return 0;
 }

@@ -20,6 +20,8 @@ enum lily58_oled_action {
     LILY58_OLED_PULSE,
 };
 
-void lily58_oled_init(lv_obj_t *parent);
+void lily58_oled_init(void);
+void lily58_oled_draw(lv_obj_t *canvas, const char *line0, const char *line1, const char *line2);
+void lily58_oled_refresh_screen(void);
 void lily58_oled_action(uint32_t action);
 void lily58_oled_note_key(void);

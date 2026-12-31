@@ -61,134 +61,26 @@ struct battery_state {
  * Esta función toma el estado de la batería del central y del periférico
  * y lo muestra como una cadena de texto simple en las coordenadas especificadas.
  */
-static void draw_battery_text(lv_obj_t *canvas, const struct status_state *state) {
-    // Un buffer de texto más grande para manejar múltiples baterías
-    char text[32] = "";
-    lv_draw_label_dsc_t label_dsc;
-
-    // Inicialización de la fuente y el estilo del texto
-#if IS_ENABLED(CONFIG_NICE_EPAPER_ON)
-    init_label_dsc(&label_dsc, LVGL_FOREGROUND, &pixel_operator_mono_16, LV_TEXT_ALIGN_LEFT);
-#else
-    init_label_dsc(&label_dsc, LVGL_FOREGROUND, &lv_font_unscii_8, LV_TEXT_ALIGN_LEFT);
-#endif
-
-    //  Lógica Parcelada
-#if IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ALL)
-    // MODO 1: Muestra TODAS las baterías (Central + Periféricos) en una sola linea
-    char *p = text;
-    char *end = text + sizeof(text);
-    for (int i = 0; i < CONFIG_NICE_OLED_SPLIT_TOTAL_DEVICES; i++) {
-        // Añade el nivel de la batería y un espacio, controlando el tamaño del buffer
-        int written = snprintf(p, end - p, "%d ", state->batteries[i].level);
-        if (written > 0) {
-            p += written;
-        }
+static void format_battery_text(const struct status_state *state, char *text, size_t size) {
+#if IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ALL) || \
+    IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_AND_CENTRAL)
+    if (CONFIG_NICE_OLED_SPLIT_TOTAL_DEVICES > 1) {
+        snprintf(text, size, "L%u R%u", (unsigned)state->batteries[0].level,
+                 (unsigned)state->batteries[1].level);
+    } else {
+        snprintf(text, size, "L%u", (unsigned)state->batteries[0].level);
     }
-    // Elimina el último espacio si se escribió algo
-    if (p > text) {
-        *(p - 1) = '\0';
-    }
-
 #elif IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ONLY)
-    // MODO 2: Muestra SÓLO las baterías de los periféricos
-    char *p = text;
-    char *end = text + sizeof(text);
-    // El bucle empieza en 1 para saltarse la batería central (índice 0)
-    for (int i = 1; i < CONFIG_NICE_OLED_SPLIT_TOTAL_DEVICES; i++) {
-        int written = snprintf(p, end - p, "%d  ", state->batteries[i].level);
-        if (written > 0) {
-            p += written;
-        }
-    }
-    if (p > text) {
-        *(p - 1) = '\0';
-    }
-
-#elif IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_AND_CENTRAL)
-    // MODO 3: Muestra la batería central y la del PRIMER periférico
-    if (CONFIG_NICE_OLED_SPLIT_TOTAL_DEVICES >= 2) {
-        snprintf(text, sizeof(text), "%d  %d", state->batteries[0].level,
-                 state->batteries[1].level);
+    if (CONFIG_NICE_OLED_SPLIT_TOTAL_DEVICES > 1) {
+        snprintf(text, size, "R%u", (unsigned)state->batteries[1].level);
     } else {
-        // Si no hay periférico, muestra solo la central
-        snprintf(text, sizeof(text), "%d", state->batteries[0].level);
+        snprintf(text, size, "R--");
     }
-#endif
-
-    // Dibuja la cadena de texto final en la pantalla
-    lv_canvas_draw_text(canvas, 0, 19, lv_obj_get_width(canvas), &label_dsc, text);
-}
-/*
-static void draw_battery_text(lv_obj_t *canvas, const struct status_state *state) {
-    lv_draw_label_dsc_t label_dsc;
-
-    // Inicialización de la fuente y el estilo del texto
-#if IS_ENABLED(CONFIG_NICE_EPAPER_ON)
-    init_label_dsc(&label_dsc, LVGL_FOREGROUND, &pixel_operator_mono_16, LV_TEXT_ALIGN_LEFT);
 #else
-    init_label_dsc(&label_dsc, LVGL_FOREGROUND, &lv_font_unscii_8, LV_TEXT_ALIGN_LEFT);
-#endif
-
-    //  Lógica Parcelada
-#if IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ALL)
-    // MODO 1: Muestra TODAS las baterías, en dos líneas separadas.
-
-    //  Batería Central
-    char central_text[8];
-    memset(central_text, 0, sizeof(central_text)); // Limpia el búfer
-    snprintf(central_text, sizeof(central_text), "%d", state->batteries[0].level);
-    lv_canvas_draw_text(canvas, 0, 1, 25, &label_dsc, central_text);
-
-    //  Baterías Periféricas
-    char peripheral_text[32];
-    memset(peripheral_text, 0, sizeof(peripheral_text)); // Limpia el búfer
-    char *p = peripheral_text;
-    char *end = peripheral_text + sizeof(peripheral_text);
-
-    for (int i = 1; i < CONFIG_NICE_OLED_SPLIT_TOTAL_DEVICES; i++) {
-        int written = snprintf(p, end - p, "%d ", state->batteries[i].level);
-        if (written > 0) {
-            p += written;
-        }
-    }
-    if (p > peripheral_text) {
-        *(p - 1) = '\0'; // Elimina el último espacio
-    }
-    lv_canvas_draw_text(canvas, 0, 19, lv_obj_get_width(canvas), &label_dsc, peripheral_text);
-
-#else
-    // MODO 2 y 3 (el resto de los casos)
-    char text[32];
-    memset(text, 0, sizeof(text)); // Limpia el búfer
-
-#if IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ONLY)
-    // Muestra SÓLO las baterías de los periféricos
-    char *p = text;
-    char *end = text + sizeof(text);
-    for (int i = 1; i < CONFIG_NICE_OLED_SPLIT_TOTAL_DEVICES; i++) {
-        int written = snprintf(p, end - p, "%d ", state->batteries[i].level);
-        if (written > 0) {
-            p += written;
-        }
-    }
-    if (p > text) {
-        *(p - 1) = '\0';
-    }
-#elif IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_AND_CENTRAL)
-    // Muestra la batería central y la del PRIMER periférico
-    if (CONFIG_NICE_OLED_SPLIT_TOTAL_DEVICES >= 2) {
-        snprintf(text, sizeof(text), "%d %d", state->batteries[0].level, state->batteries[1].level);
-    } else {
-        snprintf(text, sizeof(text), "%d", state->batteries[0].level);
-    }
-#endif
-
-    // Dibuja la cadena de texto final para los modos 2 y 3
-    lv_canvas_draw_text(canvas, 0, 19, lv_obj_get_width(canvas), &label_dsc, text);
+    ARG_UNUSED(state);
+    snprintf(text, size, "BAT --");
 #endif
 }
-*/
 
 //  FIN DE LA SECCIÓN REFACTORIZADA
 #endif
@@ -856,43 +748,42 @@ static struct zmk_widget_hid_indicators hid_indicators_widget;
  **/
 
 static void draw_canvas(lv_obj_t *widget, lv_color_t cbuf[], const struct status_state *state) {
+    ARG_UNUSED(cbuf);
     lv_obj_t *canvas = lv_obj_get_child(widget, 0);
+    char line0[12] = "BT1:--";
+    char line1[12] = "BASE";
+    char line2[16] = "L-- R--";
 
-    // Draw widgets
-    draw_background(canvas);
-    draw_output_status(canvas, state);
-#if !IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ALL) &&                    \
-    !IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ONLY) &&                   \
-    !IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_AND_CENTRAL)
-    draw_battery_status(canvas, state);
-#endif
+    if (state->selected_endpoint.transport == ZMK_TRANSPORT_USB) {
+        snprintk(line0, sizeof(line0), "USB:OK");
+    } else {
+        snprintk(line0, sizeof(line0), "BT%d:%s", state->active_profile_index + 1,
+                 state->active_profile_connected ? "OK" : "--");
+    }
+
+    if (state->layer_label && state->layer_label[0]) {
+        snprintk(line1, sizeof(line1), "%s", state->layer_label);
+        to_uppercase(line1);
+    } else {
+        snprintk(line1, sizeof(line1), "LAYER %d", state->layer_index);
+    }
 
 #if IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ALL) ||                     \
-    IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ONLY) ||                    \
-    IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_AND_CENTRAL)
-    draw_battery_text(canvas, state);
+    IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_AND_CENTRAL) ||             \
+    IS_ENABLED(CONFIG_NICE_OLED_WIDGET_CENTRAL_SHOW_BATTERY_PERIPHERAL_ONLY)
+    format_battery_text(state, line2, sizeof(line2));
+#else
+    snprintk(line2, sizeof(line2), "BAT %u%%", (unsigned)state->battery);
 #endif
 
-#if IS_ENABLED(CONFIG_NICE_OLED_WIDGET_WPM)
-    draw_wpm_status(canvas, state);
-#endif // IS_ENABLED(CONFIG_NICE_OLED_WIDGET_WPM)
-    draw_profile_status(canvas, state);
-#if IS_ENABLED(CONFIG_NICE_OLED_WIDGET_LAYER)
-    draw_layer_status(canvas, state);
-#endif
+    lily58_oled_draw(canvas, line0, line1, line2);
+}
 
-#ifdef CONFIG_NICE_OLED_WIDGET_RAW_HID
-    draw_hid_status(canvas, state);
-
-#endif // CONFIG_NICE_OLED_WIDGET_RAW_HID
-
-#if IS_ENABLED(CONFIG_NICE_OLED_WIDGET_MODIFIERS_INDICATORS_FIXED)
-    // Dibuja los modificadores si la nueva Kconfig está habilitada
-    draw_mods_status(canvas, state);
-#endif // <-- NUEVO
-
-    // Rotate for horizontal display
-    rotate_canvas(canvas, cbuf);
+void lily58_oled_refresh_screen(void) {
+    struct zmk_widget_screen *widget;
+    SYS_SLIST_FOR_EACH_CONTAINER(&widgets, widget, node) {
+        draw_canvas(widget->obj, widget->cbuf, &widget->state);
+    }
 }
 
 /**
@@ -1116,7 +1007,8 @@ int zmk_widget_screen_init(struct zmk_widget_screen *widget, lv_obj_t *parent) {
 
     lv_obj_t *canvas = lv_canvas_create(widget->obj);
     lv_obj_align(canvas, LV_ALIGN_TOP_LEFT, 0, 0);
-    lv_canvas_set_buffer(canvas, widget->cbuf, CANVAS_HEIGHT, CANVAS_HEIGHT, LV_IMG_CF_TRUE_COLOR);
+    lv_obj_set_size(canvas, CANVAS_HEIGHT, CANVAS_WIDTH);
+    lv_canvas_set_buffer(canvas, widget->cbuf, CANVAS_HEIGHT, CANVAS_WIDTH, LV_IMG_CF_TRUE_COLOR);
 
     sys_slist_append(&widgets, &widget->node);
 
@@ -1203,7 +1095,7 @@ int zmk_widget_screen_init(struct zmk_widget_screen *widget, lv_obj_t *parent) {
     lv_obj_align(zmk_widget_sleep_status_obj(&sleep_status_widget), LV_ALIGN_TOP_LEFT, CONFIG_NICE_OLED_WIDGET_SLEEP_STATUS_CUSTOM_X, CONFIG_NICE_OLED_WIDGET_SLEEP_STATUS_CUSTOM_Y);
 #endif
 
-    lily58_oled_init(widget->obj);
+    lily58_oled_init();
 
     return 0;
 }

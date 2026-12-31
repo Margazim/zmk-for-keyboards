@@ -3,7 +3,8 @@
 #include <lvgl.h>
 #include <zmk/endpoints.h>
 
-// nice_epaper and nice_oled standard width = 68, height = 160
+// Portrait canvas dimensions before the display-specific layout is applied.
+// nice!oled uses 32x128; nice!epaper uses 68x160.
 #define CANVAS_WIDTH CONFIG_NICE_OLED_CUSTOM_CANVAS_WIDTH
 #define CANVAS_HEIGHT CONFIG_NICE_OLED_CUSTOM_CANVAS_HEIGHT
 

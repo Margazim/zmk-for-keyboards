@@ -14,10 +14,14 @@ config NICE_EPAPER_ON
 
 config NICE_OLED_CUSTOM_CANVAS_WIDTH
     int "Custom Canvas Width"
+    default 32 if NICE_OLED_ON
+    default 68 if NICE_EPAPER_ON
     default 68
 
 config NICE_OLED_CUSTOM_CANVAS_HEIGHT
     int "Custom Canvas Height"
+    default 128 if NICE_OLED_ON
+    default 160 if NICE_EPAPER_ON
     default 160
 
 config LV_Z_VDB_SIZE
