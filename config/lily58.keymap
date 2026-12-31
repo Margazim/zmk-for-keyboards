@@ -17,6 +17,26 @@
         };
     };
 
+    macros {
+        // US-International treats quote keys as dead keys. SPACE outputs
+        // the literal punctuation mark after each dead key.
+        single_quote: single_quote {
+            compatible = "zmk,behavior-macro";
+            #binding-cells = <0>;
+            wait-ms = <40>;
+            tap-ms = <40>;
+            bindings = <&kp SQT>, <&kp SPACE>;
+        };
+
+        double_quote: double_quote {
+            compatible = "zmk,behavior-macro";
+            #binding-cells = <0>;
+            wait-ms = <40>;
+            tap-ms = <40>;
+            bindings = <&kp LS(SQT)>, <&kp SPACE>;
+        };
+    };
+
     behaviors {
         rot_kp: rot_kp {
             compatible = "zmk,behavior-sensor-rotate-var";
@@ -71,8 +91,8 @@
             bindings = <
 &kp RA(S) &kp RA(Q) &kp RA(P) &kp C_MUTE &kp C_VOL_DN &kp C_VOL_UP                      &trans  &kp KP_N7  &kp KP_N8  &kp KP_N9   &kp KP_PLUS      &kp LS(N2)
 &kp RA(Y) &kp LS(RA(Q)) &kp LS(RA(P)) &kp LS(RA(Y)) &kp AT &kp RA(N5)                    &trans  &kp KP_N4  &kp KP_N5  &kp KP_N6   &kp MINUS        &kp GRAVE
-&kp LBKT  &kp RBKT  &kp LS(LBKT) &kp LS(RBKT) &kp BSLH &kp LS(BSLH)                     &trans  &kp KP_N1  &kp KP_N2  &kp KP_N3   &kp KP_MULTIPLY  &kp LS(SQT)
-&kp CAPS  &kp LS(MINUS) &kp EQUAL &kp LS(EQUAL) &kp LS(SEMI) &kp LS(FSLH) &mkp MB1 &mkp MB2 &trans &kp KP_N0 &kp EQUAL &kp KP_DOT &kp KP_DIVIDE &kp BSLH
+&kp LBKT  &kp RBKT  &kp LS(LBKT) &kp LS(RBKT) &kp BSLH &kp LS(BSLH)                     &trans  &kp KP_N1  &kp KP_N2  &kp KP_N3   &kp KP_MULTIPLY  &double_quote
+&kp CAPS  &kp LS(MINUS) &kp EQUAL &kp LS(EQUAL) &kp LS(SEMI) &kp LS(FSLH) &mkp MB1 &mkp MB2 &trans &kp KP_N0 &kp EQUAL &kp KP_DOT &kp KP_DIVIDE &single_quote
                           &trans      &trans        &trans        &trans      &trans    &trans  &trans     &trans
             >;
 
