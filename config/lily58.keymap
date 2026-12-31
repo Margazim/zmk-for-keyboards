@@ -105,9 +105,9 @@
         upper_layer: upper {
             bindings = <
 &kp F1  &kp F2  &kp F3    &kp F4        &kp F5     &kp F6                             &kp F7  &kp F8  &kp F9     &kp F10    &kp F11    &kp F12
-&trans  &trans  &kp HOME  &kp UP_ARROW  &kp PG_UP  &trans                             &trans  &trans  &trans     &kp INS    &kp DEL   &kp PSCRN
-&trans  &trans  &kp LEFT  &kp DOWN      &kp RIGHT  &trans                             &kp LC(Z) &kp LC(Y) &kp LC(X) &kp LC(C) &kp LC(V) &kp LC(A)
-&trans  &trans  &kp END   &kp PG_DN     &trans     &kp MINUS  &kp C_MUTE    &kp C_PP  &trans  &trans  &trans     &trans     &trans     &trans
+&trans  &trans  &kp HOME  &kp UP_ARROW  &kp PG_UP  &trans                             &kp INS  &kp DEL  &trans     &kp RA(Y) &kp RA(S) &kp PSCRN
+&trans  &trans  &kp LEFT  &kp DOWN      &kp RIGHT  &trans                             &kp LC(Z) &kp LC(Y) &kp RA(P) &kp RA(Q) &kp LC(V) &kp LC(A)
+&trans  &trans  &kp END   &kp PG_DN     &trans     &kp MINUS  &kp C_MUTE    &kp C_PP  &trans  &trans  &trans     &kp LC(X)  &kp LC(C)  &trans
                           &trans        &trans     &trans     &trans        &trans    &trans  &trans  &trans
             >;
 
