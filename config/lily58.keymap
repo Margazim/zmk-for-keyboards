@@ -50,6 +50,8 @@
     keymap {
         compatible = "zmk,keymap";
 
+        // US-International host layout; the visible Y/Z keycaps are intentionally
+        // arranged QWERTZ, so keep Z above and Y on the bottom row.
         base_layer: base {
             bindings = <
 &kp ESC    &kp N1  &kp N2  &kp N3    &kp N4    &kp N5                         &kp N6  &kp N7   &kp N8     &kp N9   &kp N0    &kp BSPC
@@ -67,10 +69,10 @@
 
         lower_layer: lower {
             bindings = <
-&trans    &trans  &trans  &kp C_MUTE  &kp C_VOL_DN  &kp C_VOL_UP                        &trans  &kp KP_N7  &kp KP_N8  &kp KP_N9   &kp KP_PLUS      &kp APOS
-&trans    &trans  &trans  &trans      &trans        &trans                              &trans  &kp KP_N4  &kp KP_N5  &kp KP_N6   &kp MINUS        &kp GRAVE
-&trans    &trans  &trans  &trans      &trans        &trans                              &trans  &kp KP_N1  &kp KP_N2  &kp KP_N3   &kp KP_MULTIPLY  &kp DOUBLE_QUOTES
-&kp CAPS  &trans  &trans  &trans      &trans        &trans        &mkp MB1    &mkp MB2  &trans  &kp KP_N0  &kp EQUAL  &kp KP_DOT  &kp KP_DIVIDE    &kp BSLH
+&kp RA(S) &kp RA(Q) &kp RA(P) &kp C_MUTE &kp C_VOL_DN &kp C_VOL_UP                      &trans  &kp KP_N7  &kp KP_N8  &kp KP_N9   &kp KP_PLUS      &kp LS(N2)
+&kp RA(Y) &kp LS(RA(Q)) &kp LS(RA(P)) &kp LS(RA(Y)) &kp AT &kp RA(N5)                    &trans  &kp KP_N4  &kp KP_N5  &kp KP_N6   &kp MINUS        &kp GRAVE
+&kp LBKT  &kp RBKT  &kp LS(LBKT) &kp LS(RBKT) &kp BSLH &kp LS(BSLH)                     &trans  &kp KP_N1  &kp KP_N2  &kp KP_N3   &kp KP_MULTIPLY  &kp LS(SQT)
+&kp CAPS  &kp LS(MINUS) &kp EQUAL &kp LS(EQUAL) &kp LS(SEMI) &kp LS(FSLH) &mkp MB1 &mkp MB2 &trans &kp KP_N0 &kp EQUAL &kp KP_DOT &kp KP_DIVIDE &kp BSLH
                           &trans      &trans        &trans        &trans      &trans    &trans  &trans     &trans
             >;
 
@@ -83,9 +85,9 @@
         upper_layer: upper {
             bindings = <
 &kp F1  &kp F2  &kp F3    &kp F4        &kp F5     &kp F6                             &kp F7  &kp F8  &kp F9     &kp F10    &kp F11    &kp F12
-&trans  &trans  &trans    &kp UP_ARROW  &trans     &trans                             &trans  &trans  &trans     &kp RA(Y)  &kp RA(S)  &kp PSCRN
-&trans  &trans  &kp LEFT  &kp DOWN      &kp RIGHT  &trans                             &trans  &trans  &kp RA(P)  &kp RA(Q)  &trans     &trans
-&trans  &trans  &trans    &trans        &trans     &kp MINUS  &kp C_MUTE    &kp C_PP  &trans  &trans  &trans     &trans     &trans     &trans
+&trans  &trans  &kp HOME  &kp UP_ARROW  &kp PG_UP  &trans                             &trans  &trans  &trans     &kp INS    &kp DEL   &kp PSCRN
+&trans  &trans  &kp LEFT  &kp DOWN      &kp RIGHT  &trans                             &kp LC(Z) &kp LC(Y) &kp LC(X) &kp LC(C) &kp LC(V) &kp LC(A)
+&trans  &trans  &kp END   &kp PG_DN     &trans     &kp MINUS  &kp C_MUTE    &kp C_PP  &trans  &trans  &trans     &trans     &trans     &trans
                           &trans        &trans     &trans     &trans        &trans    &trans  &trans  &trans
             >;
 
@@ -97,7 +99,7 @@
 
         adjust_layer: adjust {
             bindings = <
-&bt BT_CLR  &bt BT_SEL 0     &bt BT_SEL 1     &bt BT_SEL 2     &bt BT_SEL 3     &bt BT_SEL 4                                &trans  &trans  &trans  &trans  &trans  &trans
+&bt BT_CLR  &bt BT_SEL 0     &bt BT_SEL 1     &bt BT_SEL 2     &bt BT_SEL 3     &bt BT_SEL 4                                &trans  &trans  &trans  &trans  &trans  &kp K_PWR
 &trans      &rgb_ug RGB_BRI  &rgb_ug RGB_SAI  &rgb_ug RGB_HUI  &rgb_ug RGB_EFF  &rgb_ug RGB_SPI                             &trans  &trans  &trans  &trans  &trans  &trans
 &trans      &rgb_ug RGB_BRD  &rgb_ug RGB_SAD  &rgb_ug RGB_HUD  &trans           &rgb_ug RGB_SPD                             &trans  &trans  &trans  &trans  &trans  &trans
 &trans      &trans           &trans           &trans           &trans           &trans           &rgb_ug RGB_TOG    &trans  &trans  &trans  &trans  &trans  &trans  &trans
