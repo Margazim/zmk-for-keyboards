@@ -17,7 +17,7 @@
 static int on_oled_action_pressed(struct zmk_behavior_binding *binding,
                                   struct zmk_behavior_binding_event event) {
     ARG_UNUSED(event);
-    lily58_oled_action(binding->param1);
+    lily58_oled_action(binding->param1, binding->param2);
 
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
     if (binding->param1 <= LILY58_OLED_MODE_CONFIG) {

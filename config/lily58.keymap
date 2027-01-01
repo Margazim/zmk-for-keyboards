@@ -82,7 +82,8 @@
             bindings = <&none>, <&none>;
         };
 
-        oled_action: oled_action {
+        /* The short node name is sent over the split transport as behavior_dev. */
+        oled_action: oledact {
             compatible = "zmk,behavior-oled-action";
             #binding-cells = <1>;
         };

@@ -61,7 +61,13 @@ static void draw_canvas(lv_obj_t *widget, lv_color_t cbuf[], const struct status
     if (state->charging) {
         snprintk(line3, sizeof(line3), "CHG");
     }
-    lily58_oled_draw(canvas, cbuf, status, state->connected, state->battery);
+    struct lily58_oled_view view = {
+        .lines = status,
+        .host_connected = state->connected,
+        .charging = state->charging,
+        .battery = state->battery,
+    };
+    lily58_oled_draw(canvas, cbuf, &view, false);
 }
 
 void lily58_oled_refresh_screen(void) {

@@ -727,6 +727,7 @@ static void draw_canvas(lv_obj_t *widget, lv_color_t cbuf[], const struct status
     char line3[8] = "R--";
     const char *status[4] = {line0, line1, line2, line3};
     uint8_t battery = 0;
+    bool charging = state->charging;
 
     if (state->selected_endpoint.transport == ZMK_TRANSPORT_USB) {
         snprintk(line0, sizeof(line0), "USB");
@@ -763,15 +764,21 @@ static void draw_canvas(lv_obj_t *widget, lv_color_t cbuf[], const struct status
             battery = battery == 0 ? state->batteries[1].level
                                    : MIN(battery, state->batteries[1].level);
         }
+        charging = charging || state->batteries[0].usb_present || state->batteries[1].usb_present;
     }
 #else
     snprintk(line2, sizeof(line2), "B%02u", (unsigned)state->battery);
     battery = state->battery;
 #endif
 
-    bool connected = state->selected_endpoint.transport == ZMK_TRANSPORT_USB ||
-                     state->active_profile_connected;
-    lily58_oled_draw(canvas, cbuf, status, connected, battery);
+    struct lily58_oled_view view = {
+        .lines = status,
+        .host_connected = state->selected_endpoint.transport == ZMK_TRANSPORT_USB ||
+                          state->active_profile_connected,
+        .charging = charging,
+        .battery = battery,
+    };
+    lily58_oled_draw(canvas, cbuf, &view, true);
 }
 
 void lily58_oled_refresh_screen(void) {
