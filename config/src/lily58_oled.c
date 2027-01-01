@@ -97,7 +97,8 @@ BUILD_ASSERT(LP_SPECIES_COUNT == 12, "name every species");
 /* Shortcuts and media keys the pets react to. Only the kind of key is looked
  * at, nothing that is typed gets stored. */
 static int work_of(const struct zmk_keycode_state_changed *key) {
-    enum { CTRL = 0x11, SHIFT = 0x22, ALT = 0x44, GUI = 0x88 }; /* left and right */
+    /* left and right; ZMK's key names are macros, so no plain CTRL or GUI here */
+    enum { ANY_CTRL = 0x11, ANY_SHIFT = 0x22, ANY_ALT = 0x44, ANY_GUI = 0x88 };
 
     if (key->usage_page == 0x0C) { /* HID consumer page */
         switch (key->keycode) {
@@ -125,10 +126,10 @@ static int work_of(const struct zmk_keycode_state_changed *key) {
         return LP_WORK_PHOTO;
     }
     uint8_t mods = zmk_hid_get_explicit_mods() | key->implicit_modifiers;
-    if ((mods & GUI) && (mods & SHIFT) && key->keycode == 0x16) { /* Windows snipping tool */
+    if ((mods & ANY_GUI) && (mods & ANY_SHIFT) && key->keycode == 0x16) { /* Windows snipping tool */
         return LP_WORK_PHOTO;
     }
-    if (!(mods & CTRL) || (mods & (ALT | GUI))) {
+    if (!(mods & ANY_CTRL) || (mods & (ANY_ALT | ANY_GUI))) {
         return -1;
     }
     switch (key->keycode) {
