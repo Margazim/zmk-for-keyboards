@@ -11,11 +11,22 @@ const petLabels = ["CAT", "CAPY", "FROG", "HAM", "BAN", "TAMA", "DOG", "BUN", "P
 const petCommands = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 22, 23];
 const STATUS = 6;
 const playCommands = [["Füttern", 11], ["Streicheln", 12], ["Ball", 13], ["Spielen", 14], ["Rufen", 15],
-  ["Party", 16], ["Schlafen/Wecken", 17], ["Status", STATUS]];
+  ["Party", 16], ["Überraschung", 24], ["Verstecken", 25], ["Festhalten", 26], ["Schlafen/Wecken", 17],
+  ["Status", STATUS]];
+const STROKE = 12;
+/* what the pets notice of your work, see enum lp_work */
+const workCommands = [["Strg+S", 0], ["Strg+Z", 1], ["Strg+C", 2], ["Strg+X", 3], ["Strg+V", 4], ["Druck", 5],
+  ["Lauter", 6], ["Leiser", 7], ["Stumm", 8], ["Musik", 9], ["Feststelltaste", 10]];
 const laserCommands = [["◀", 20], ["▲", 18], ["▼", 19], ["▶", 21]];
 const laserKeys = { ArrowUp: 18, ArrowDown: 19, ArrowLeft: 20, ArrowRight: 21 };
 const actionNames = ["schaut", "läuft", "rennt", "sitzt", "putzt sich", "schläft", "wacht auf", "gähnt",
-  "springt", "freut sich", "frisst", "spielt", "tanzt", "tippt mit", "stupst", "lauert", "genießt"];
+  "springt", "freut sich", "frisst", "spielt", "tanzt", "tippt mit", "stupst", "lauert", "genießt", "faulenzt",
+  "macht ein Nickerchen", "rutscht", "buddelt", "schüttelt sich", "winkt", "posiert", "hält sich die Ohren zu",
+  "streckt sich", "versteckt sich", "schaut nach oben", "ruft", "macht Blasen"];
+const places = ["Wiese", "Strand", "Wald", "Wohnzimmer"], waters = ["Wasserpflanzen", "Riff", "Wrack", "Wasserpflanzen"];
+const weathers = ["klar", "Regen", "Schnee", "Wind", "Gewitter", "Regenbogen"];
+const visitors = ["", "Igel", "Entenfamilie", "Maulwurf", "Gespenst", "UFO", "Schnecke", "Sternschnuppe",
+  "Heißluftballon", "Vogelschwarm", "Eisenbahn", "Fischschwarm", "Schildkröte", "U-Boot"];
 const SLEEPING = 5, TYPING = 13;
 const leftHand = new Set(["Escape", "Backquote", "Tab", "CapsLock", "ShiftLeft", "ControlLeft", "AltLeft",
   "MetaLeft", "Space", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "KeyQ", "KeyW", "KeyE", "KeyR",
@@ -28,7 +39,7 @@ const ui = Object.fromEntries(["host-online", "profile", "split-online", "chargi
   "battery-level", "battery-value", "pet-stats"].map(id => [id, document.getElementById(id)]));
 
 let pet = null; /* wasm exports */
-let autoClock = 0, buttonSide = 0, steer = 0;
+let autoClock = 0, buttonSide = 0, steer = 0, stroking = false;
 const pressed = { left: 0, right: 0, enter: 0, back: 0 };
 
 function step() {
@@ -39,7 +50,7 @@ function step() {
   }
   const usb = ui.charging.checked;
   const flags = (ui["split-online"].checked ? 1 : 0) | (usb || ui["host-online"].checked ? 2 : 0)
-    | (usb ? 4 | 8 : 0);
+    | (usb ? 4 | 8 : 0) | (stroking ? 16 : 0);
   pet.sim_tick(Math.min(pressed.left, 15), Math.min(pressed.right, 15), Math.min(pressed.enter, 15),
     Math.min(pressed.back, 15), steer, flags, Number(ui.profile.value), Number(ui["battery-level"].value));
   pressed.left = pressed.right = pressed.enter = pressed.back = 0;
@@ -80,7 +91,8 @@ function drawConfig(side) {
   ctx.fillStyle = `rgb(${FG})`;
   ctx.font = "8px monospace";
   ctx.textBaseline = "top";
-  text("CFG", 1);
+  text(`LV${String(pet.sim_back(side, 3)).padStart(2, "0")}`, 1);
+  if (pet.sim_hold()) ctx.fillRect(27, 3, 4, 4);
   ctx.fillRect(1, 12, 30, 1);
   lines.forEach((line, i) => text(line, 16 + i * 11));
   ctx.fillRect(1, 61, 30, 1);
@@ -104,7 +116,12 @@ function updateOleds() {
   const home = petsOn(0).map(slot => pet.sim_species(0, slot));
   document.querySelectorAll(".mode").forEach(button =>
     button.setAttribute("aria-pressed", String(home.includes(Number(button.dataset.species)))));
-  ui["pet-stats"].textContent = `Stimmung ${pet.sim_mood()} · Energie ${pet.sim_energy()} · `
+  const [place, weather, hour, garden, visitor] = [0, 1, 2, 3, 4].map(what => pet.sim_back(0, what));
+  const time = hour < 4 ? "Morgen" : hour < 38 ? "Tag" : hour < 42 ? "Abend" : "Nacht";
+  const wet = home.includes(11);
+  ui["pet-stats"].textContent = `${(wet ? waters : places)[place]} · ${time} · ${weathers[weather]}`
+    + (visitor ? ` · zu Besuch: ${visitors[visitor]}` : "") + ` · Garten Stufe ${garden}`
+    + ` · Stimmung ${pet.sim_mood()} · Energie ${pet.sim_energy()} · ${pet.sim_hold() ? "Gruppe festgehalten" : "Tiere kommen und gehen"} · `
     + (ui["split-online"].checked ? "eine gemeinsame Welt" : "Split-Link getrennt, jede Hälfte hat ihre eigene Welt");
 }
 
@@ -141,8 +158,34 @@ petNames.forEach((name, index) => {
   button.addEventListener("click", () => command(petCommands[index]));
 });
 playCommands.forEach(([label, value]) => {
-  addButton("pet-actions", label, "action").addEventListener("click", () => command(value));
+  const button = addButton("pet-actions", label, "action");
+  if (value !== STROKE) {
+    button.addEventListener("click", () => command(value));
+    return;
+  }
+  /* keep it pressed for a long cuddle */
+  button.addEventListener("pointerdown", () => { stroking = true; command(value); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(type =>
+    button.addEventListener(type, () => { stroking = false; }));
 });
+workCommands.forEach(([label, bit]) => {
+  addButton("work-actions", label, "action").addEventListener("click", () => {
+    pet.sim_work(1 << bit);
+    step();
+    updateOleds();
+  });
+});
+document.getElementById("garden-level").addEventListener("change", event => {
+  pet.sim_typed(Number(event.target.value));
+});
+document.getElementById("world-place").addEventListener("change", setWorld);
+document.getElementById("world-weather").addEventListener("change", setWorld);
+document.getElementById("world-hour").addEventListener("change", setWorld);
+function setWorld() {
+  pet.sim_scene(...["world-place", "world-weather", "world-hour"].map(id => Number(document.getElementById(id).value)));
+  step();
+  updateOleds();
+}
 laserCommands.forEach(([label, value]) => {
   const button = addButton("pet-actions", label, "action laser");
   const bit = 1 << (value - 18);
@@ -213,10 +256,19 @@ function selfTest() {
     if (typing) t < 320 ? early++ : late++;
   });
   ui["auto-type"].checked = false;
+  /* every place in every weather, with every visitor */
+  let worlds = true;
+  for (let i = 0; i < 24; i++) {
+    pet.sim_scene(i % 4, i % 6, (i * 11) % 64);
+    pet.sim_visit(1 + i % 13, i % 4);
+    pet.sim_work(1 << (i % 11));
+    run(60);
+    worlds = worlds && lit(0) > 20 && lit(1) > 20 && pet.sim_back(0, 0) === i % 4 && pet.sim_back(1, 0) === i % 4;
+  }
   const ok = counts.every(n => n === 58) && document.querySelectorAll(".mode").length === 12
-    && seen[0] && seen[1] && frames && mirrored && crowd === 3 && games > 100 && slept && early > 150 && late === 0;
+    && seen[0] && seen[1] && frames && mirrored && crowd === 3 && games > 100 && slept && early > 150 && late === 0 && worlds;
   document.documentElement.dataset.selftest = ok ? "passed"
-    : JSON.stringify({ counts, seen, frames, mirrored, crowd, games, slept, early, late });
+    : JSON.stringify({ counts, seen, frames, mirrored, crowd, games, slept, early, late, worlds });
   reset();
 }
 

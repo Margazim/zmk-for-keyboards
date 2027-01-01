@@ -2,7 +2,7 @@
  * Copyright (c) 2026 Lily58 configuration contributors
  * SPDX-License-Identifier: MIT
  *
- * Layout shared by the simulation and the renderer.
+ * Layout and helpers shared by the simulation and the renderer.
  */
 
 #pragma once
@@ -18,10 +18,40 @@ static inline int imin(int a, int b) { return a < b ? a : b; }
 static inline int imax(int a, int b) { return a > b ? a : b; }
 static inline int iclamp(int v, int lo, int hi) { return imax(lo, imin(hi, v)); }
 
+/* ---------- chance ---------- */
+
+static inline uint32_t rnd(struct lp_game *g) {
+    g->rng ^= g->rng << 13;
+    g->rng ^= g->rng >> 17;
+    g->rng ^= g->rng << 5;
+    return g->rng;
+}
+
+static inline int rndn(struct lp_game *g, int n) { return (int)(rnd(g) % (uint32_t)n); }
+static inline int between(struct lp_game *g, int lo, int hi) { return lo + rndn(g, hi - lo + 1); }
+static inline bool chance(struct lp_game *g, int percent) { return rndn(g, 100) < percent; }
+
+/* Draws from a weighted list, and makes what was not seen for a while up to
+ * sixteen times as likely. This is what keeps the pets from repeating
+ * themselves. Returns -1 if every weight is 0. */
+int lp_pick_fresh(struct lp_game *g, const uint8_t *weight, const uint32_t *last, int n,
+                  uint32_t stale_after);
+
+/* ---------- where things stand ---------- */
+
 /* The fish and the bird are always seen from the side, facing left or right. */
 static inline bool lp_in_profile(uint8_t species) {
     return species == LP_BETTA || species == LP_PARROT;
 }
+
+/* These like it wet and need no umbrella. */
+static inline bool lp_loves_rain(uint8_t species) {
+    return species == LP_FROG || species == LP_AXOLOTL || species == LP_CAPY ||
+           species == LP_PENGUIN || species == LP_BETTA;
+}
+
+static inline bool lp_is_night(uint8_t hour) { return hour >= 42; }
+static inline bool lp_is_dusk(uint8_t hour) { return hour < 4 || (hour >= 38 && hour < 42); }
 
 /* Where the toy of a pet slot (box, hot spring, wheel, ...) stands: pet feet.
  * With both screens the first two toys are always there; others pop up only
@@ -47,3 +77,18 @@ static inline void bed_spot(int slot, uint8_t side, bool linked, int *x, int *y)
         *y = 114 - slot * 32;
     }
 }
+
+/* ---------- the world, lily58_pet_world.c ---------- */
+
+bool lp_aquarium(const struct lp_game *g);
+uint16_t lp_visit_length(uint8_t visitor);
+/* Where a visitor is t ticks after it arrived; x may be off screen. */
+void lp_visit_spot(uint8_t visitor, int t, int aim, int *x, int *y);
+
+void lp_world_init(struct lp_game *g);
+void lp_world_step(struct lp_game *g);
+void lp_world_weather(struct lp_game *g, uint8_t weather);
+void lp_world_place(struct lp_game *g, uint8_t place);
+bool lp_world_invite(struct lp_game *g); /* somebody who fits place and time */
+void lp_world_mark(struct lp_game *g, uint8_t mark, int x, int y, uint16_t ticks);
+uint8_t lp_garden_level(uint32_t typed);

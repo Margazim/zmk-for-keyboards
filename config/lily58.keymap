@@ -27,6 +27,13 @@
 #define LASER_RT 21
 #define PET_PARROT 22
 #define PET_BETTA 23
+#define PET_SURP 24 /* a surprise that fits the moment */
+#define PET_HIDE 25 /* hide and seek: then tap Lower (left) or Raise (right) */
+#define PET_HOLD 26 /* keep this group, or let animals come and go */
+#define DIAL_LT 27  /* laser pointer, one step per encoder click */
+#define DIAL_RT 28
+#define DIAL_UP 29
+#define DIAL_DN 30
 
 #include <behaviors.dtsi>
 #include <dt-bindings/zmk/bt.h>
@@ -109,6 +116,19 @@
             bindings = <&none>, <&none>;
         };
 
+        /* laser pointer on the adjust layer: left knob sideways, right knob up and down */
+        laser_x: laser_x {
+            compatible = "zmk,behavior-sensor-rotate";
+            #sensor-binding-cells = <0>;
+            bindings = <&oled_action DIAL_RT>, <&oled_action DIAL_LT>;
+        };
+
+        laser_y: laser_y {
+            compatible = "zmk,behavior-sensor-rotate";
+            #sensor-binding-cells = <0>;
+            bindings = <&oled_action DIAL_DN>, <&oled_action DIAL_UP>;
+        };
+
         /* The short node name is sent over the split transport as behavior_dev. */
         oled_action: oledact {
             compatible = "zmk,behavior-oled-action";
@@ -171,8 +191,13 @@
 &bt BT_CLR  &bt BT_SEL 0     &bt BT_SEL 1     &bt BT_SEL 2     &bt BT_SEL 3     &bt BT_SEL 4                                &oled_action PET_FEED &oled_action PET_PAT  &oled_action LASER_UP &oled_action PET_BALL &oled_action PET_PLAY  &kp K_PWR
 &trans      &rgb_ug RGB_BRI  &rgb_ug RGB_SAI  &rgb_ug RGB_HUI  &rgb_ug RGB_EFF  &rgb_ug RGB_SPI                             &oled_action PET_CALL &oled_action LASER_LT &oled_action LASER_DN &oled_action LASER_RT &oled_action PET_PARTY &oled_action PET_SLEEP
 &trans      &rgb_ug RGB_BRD  &rgb_ug RGB_SAD  &rgb_ug RGB_HUD  &trans           &rgb_ug RGB_SPD                             &oled_action PET_CAT  &oled_action PET_CAPY &oled_action PET_FROG &oled_action PET_HAM  &oled_action PET_BAN   &oled_action PET_TAMA
-&trans      &trans           &trans           &trans           &trans           &oled_action PET_CFG &rgb_ug RGB_TOG &trans &oled_action PET_DOG &oled_action PET_BUN &oled_action PET_PING &oled_action PET_AXO &oled_action PET_PARROT &oled_action PET_BETTA
+&trans      &trans           &oled_action PET_HOLD &oled_action PET_HIDE &oled_action PET_SURP &oled_action PET_CFG &rgb_ug RGB_TOG &trans &oled_action PET_DOG &oled_action PET_BUN &oled_action PET_PING &oled_action PET_AXO &oled_action PET_PARROT &oled_action PET_BETTA
                                               &trans           &trans           &trans           &trans             &trans  &trans  &trans  &trans
+            >;
+
+            sensor-bindings = <
+                &laser_x
+                &laser_y
             >;
         };
     };

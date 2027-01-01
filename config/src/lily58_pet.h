@@ -2,8 +2,9 @@
  * Copyright (c) 2026 Lily58 configuration contributors
  * SPDX-License-Identifier: MIT
  *
- * Portable core of the Lily58 OLED pets: simulation (lily58_pet.c), rendering
- * (lily58_pet_render.c) and the compact scene packets. No Zephyr, no LVGL -
+ * Portable core of the Lily58 OLED pets: the animals (lily58_pet.c), the world
+ * around them (lily58_pet_world.c), drawing both (lily58_pet_render.c and
+ * lily58_pet_scenery.c) and the compact scene packets. No Zephyr, no LVGL -
  * the same code runs in the firmware and in the browser preview
  * (config/build_oled_sim.py).
  *
@@ -24,10 +25,13 @@
 #define LP_MAX_PETS 3
 
 /* A data packet has bit 31 of the first word set. Bits 29..30 name its content:
- * 0..LP_MAX_PETS-1 is one pet, LP_PACKET_WORLD everything else. */
+ * 0..LP_MAX_PETS-1 is one pet, 3 the rest. That comes in two parts, told apart
+ * by bit 31 of the second word: what moves (LP_PACKET_WORLD) and the slowly
+ * changing surroundings (LP_PACKET_BACK). */
 #define LP_PACKET_MARK 0x80000000u
 #define LP_PACKET_WORLD LP_MAX_PETS
-#define LP_PACKET_KINDS (LP_MAX_PETS + 1)
+#define LP_PACKET_BACK (LP_MAX_PETS + 1)
+#define LP_PACKET_KINDS (LP_MAX_PETS + 2)
 
 enum lp_species {
     LP_CAT,
@@ -72,6 +76,13 @@ enum lp_command {
     LP_CMD_RIGHT,
     LP_CMD_PARROT = 22,
     LP_CMD_BETTA,
+    LP_CMD_SURPRISE = 24, /* something that fits the moment */
+    LP_CMD_HIDE,          /* hide and seek with you */
+    LP_CMD_HOLD,          /* keep this group together, or let animals come and go */
+    LP_CMD_DIAL_LEFT = 27, /* the encoders move the laser pointer in steps */
+    LP_CMD_DIAL_RIGHT,
+    LP_CMD_DIAL_UP,
+    LP_CMD_DIAL_DOWN,
     LP_CMD_COUNT
 };
 
@@ -93,12 +104,25 @@ enum lp_action {
     LP_SWIPE,
     LP_POUNCE,
     LP_PETTED,
+    LP_LOAF,    /* lying around, eyes open */
+    LP_DOZE,    /* a power nap; real sleep is LP_SLEEP */
+    LP_SLIDE,   /* the penguin's way of running */
+    LP_DIG,     /* digging, building or pulling */
+    LP_SHAKE,   /* shivering, or shaking off the rain */
+    LP_WAVE,
+    LP_PHOTO,   /* striking a pose */
+    LP_COVER,   /* paws over the ears */
+    LP_STRETCH,
+    LP_HIDE,    /* behind a bush */
+    LP_GAPE,    /* looking up with an open mouth */
+    LP_SHOUT,   /* through a megaphone */
+    LP_BLOW,    /* blowing bubbles */
     LP_ACTION_COUNT
 };
 
 enum lp_facing { LP_DOWN, LP_UP, LP_LEFT, LP_RIGHT };
 enum lp_look { LP_AHEAD, LP_LOOK_LEFT, LP_LOOK_RIGHT, LP_LOOK_UP, LP_LOOK_DOWN, LP_LOOK_CROSS };
-enum lp_prop { LP_NO_PROP, LP_BALL, LP_CRITTER, LP_LASER };
+enum lp_prop { LP_NO_PROP, LP_BALL, LP_CRITTER, LP_LASER, LP_ROPE };
 enum lp_emote {
     LP_NO_EMOTE,
     LP_HEART,
@@ -108,6 +132,90 @@ enum lp_emote {
     LP_SWEAT,
     LP_BOLT,
     LP_BATTERY,
+    LP_MUTE,
+    LP_ANGRY,
+    LP_STAR,
+    LP_EMOTE_COUNT
+};
+
+/* What a pet carries around. */
+enum lp_carry { LP_NO_CARRY, LP_BONE, LP_FLOWER, LP_COIN, LP_STICK };
+
+/* What it wears. Everything up to LP_CROWN is earned by typing. */
+enum lp_wear {
+    LP_BARE,
+    LP_BOW,
+    LP_CAP,
+    LP_BLOSSOM,
+    LP_SCARF,
+    LP_GLASSES,
+    LP_PARTY_HAT,
+    LP_BEANIE,
+    LP_PHONES,
+    LP_TOP_HAT,
+    LP_WIZARD,
+    LP_HALO,
+    LP_CROWN,
+    LP_UMBRELLA,
+    LP_WEAR_COUNT
+};
+
+enum lp_place { LP_MEADOW, LP_BEACH, LP_FOREST, LP_ROOM, LP_PLACE_COUNT };
+enum lp_weather { LP_CLEAR, LP_RAIN, LP_SNOW, LP_WIND, LP_STORM, LP_RAINBOW, LP_WEATHER_COUNT };
+
+/* Guests passing through. The last three only swim by the betta. */
+enum lp_visitor {
+    LP_NOBODY,
+    LP_HEDGEHOG,
+    LP_DUCKS,
+    LP_MOLE,
+    LP_GHOST,
+    LP_UFO,
+    LP_SNAIL,
+    LP_SHOOTING_STAR,
+    LP_BALLOON,
+    LP_BIRDS,
+    LP_TRAIN,
+    LP_SHOAL,
+    LP_TURTLE,
+    LP_SUBMARINE,
+    LP_VISITOR_COUNT
+};
+
+/* The one thing standing on the ground. */
+enum lp_mark {
+    LP_NO_MARK,
+    LP_MOUND, /* somebody buried a bone */
+    LP_SNOW_1,
+    LP_SNOW_2,
+    LP_SNOWMAN,
+    LP_SAND_1,
+    LP_SAND_2,
+    LP_CASTLE,
+    LP_PUDDLE,
+    LP_PEEL,
+    LP_CHEST_OPEN,
+    LP_CHEST,
+    LP_GIFT,
+    LP_GIFT_OPEN,
+    LP_BUSH,
+    LP_FIRE,
+};
+
+/* What the person at the keyboard is doing, as bits of lp_input.work. */
+enum lp_work {
+    LP_WORK_SAVE,
+    LP_WORK_UNDO,
+    LP_WORK_COPY,
+    LP_WORK_CUT,
+    LP_WORK_PASTE,
+    LP_WORK_PHOTO,
+    LP_WORK_LOUDER,
+    LP_WORK_QUIETER,
+    LP_WORK_MUTE,
+    LP_WORK_MUSIC,
+    LP_WORK_CAPS,
+    LP_WORK_COUNT
 };
 
 /* Things happening to the keyboard. The pets show them themselves: a hop, a
@@ -133,9 +241,12 @@ struct lp_pose {
     uint8_t z; /* height above the floor, 0..31 */
     uint8_t look;
     uint8_t emote;
+    uint8_t wear;
+    uint8_t carry;
+    uint8_t extra; /* hamster: full cheeks, tama: disguise + 1, betta: bubble nest */
 };
 
-/* Everything else on screen. */
+/* Everything else that moves. */
 struct lp_world {
     uint8_t present; /* one bit per pet slot */
     uint8_t paws;    /* bit 0: key on the left half, bit 1: right half */
@@ -146,6 +257,23 @@ struct lp_world {
     uint8_t prop_frame;
     uint8_t status; /* status screen selected */
     uint8_t nap;    /* sent to bed on purpose */
+    uint8_t twin;   /* slot + 1 of the pet that has a double */
+    uint8_t flash;  /* somebody takes a picture */
+    uint8_t hold;   /* this group stays together */
+};
+
+/* The surroundings. Both halves work out the details from these few numbers. */
+struct lp_back {
+    uint8_t place;
+    uint8_t weather;
+    uint8_t hour;    /* 0..63, see lp_is_night() */
+    uint8_t garden;  /* 0..31, grows with every key typed */
+    uint8_t visitor;
+    uint8_t visit_t; /* its time in units of 32 ticks */
+    uint8_t aim;     /* where the visitor is heading, 0..3 */
+    uint8_t mark;
+    uint8_t mark_x;
+    uint8_t mark_y;
     uint8_t energy; /* 0..100 */
     uint8_t mood;   /* 0..100 */
 };
@@ -153,6 +281,7 @@ struct lp_world {
 /* One frame. This is what crosses the split link, packet by packet. */
 struct lp_scene {
     struct lp_world world;
+    struct lp_back back;
     struct lp_pose pet[LP_MAX_PETS];
 };
 
@@ -164,6 +293,9 @@ struct lp_input {
     uint8_t enters;
     uint8_t backspaces;
     uint8_t steer; /* held laser keys: bit 0 up, 1 down, 2 left, 3 right */
+    int8_t dial_x, dial_y; /* encoder steps for the laser */
+    bool stroke;           /* the stroking key is held down */
+    uint16_t work;         /* one bit per lp_work */
     bool linked;   /* both halves can show the world */
     bool host_connected;
     bool usb_output; /* the keyboard types over USB, not Bluetooth */
@@ -172,11 +304,21 @@ struct lp_input {
     uint8_t battery; /* percent, 0 = unknown */
 };
 
+#define LP_DEEDS 13 /* things a pet can do by itself, enum lp_deed */
+#define LP_GAMES 14 /* games for two or three, enum lp_social */
+#define LP_PAIRS (LP_SPECIES_COUNT * (LP_SPECIES_COUNT - 1) / 2)
+
 struct lp_pet {
     uint8_t species, action, goal, facing, look, z;
     uint8_t emote, emote_t;
-    uint8_t zoom_left, caught, jump_h;
+    uint8_t zoom_left, caught, jump_h, from_z, to_z;
     bool in_game;
+    uint8_t wear, carry, extra;
+    uint8_t loan; /* worn for a while only */
+    uint16_t loan_t, extra_t;
+    uint8_t vigor; /* 0..100, a nap brings it back */
+    uint16_t tired;
+    uint32_t did[LP_DEEDS]; /* when it last did what */
     int16_t x, y; /* 1/16 pixel */
     int16_t tx, ty;
     int16_t from_x, from_y, to_x, to_y;
@@ -200,8 +342,8 @@ struct lp_game {
     int16_t prop_vx, prop_vy;
     uint16_t prop_life, roll;
 
-    uint8_t energy, mood;
-    uint16_t energy_acc, key_acc, snack_keys;
+    uint8_t mood;
+    uint16_t key_acc, snack_keys;
 
     /* typing */
     uint16_t quiet_ticks; /* since the last typed character */
@@ -210,12 +352,49 @@ struct lp_game {
     uint8_t typist;       /* slot + 1 */
     uint8_t last_typist, last_stroked;
     uint8_t oops, last_side, paws;
+    bool stroking;
     bool typed_before;
 
     /* two pets playing together */
     uint8_t game, game_step;
     uint8_t players, player[LP_MAX_PETS]; /* who takes part, in turn order */
     uint16_t game_t, game_cool;
+    uint32_t played[LP_GAMES]; /* when each game was last played */
+    uint8_t bond[LP_PAIRS];    /* 0 rivals .. 15 best friends */
+
+    /* hide and seek with the person at the keyboard */
+    uint8_t seek, seek_slot;
+    uint16_t seek_t;
+
+    /* the world around them */
+    struct lp_back back;
+    uint16_t hour_t, weather_t, mark_t, visit_t, visit_cool;
+    uint32_t place_t;
+    uint32_t visited[LP_VISITOR_COUNT];
+    bool bone; /* buried somewhere */
+    uint8_t bone_x, bone_y;
+    struct { /* what a chest or a bush stands in front of for a moment */
+        uint8_t mark, x, y;
+        uint16_t t;
+    } under;
+    uint8_t lifted;   /* slot + 1 in the beam of the ufo */
+    uint8_t surprise; /* counts the surprises */
+
+    /* who comes and goes */
+    bool hold;
+    uint16_t swap_t;
+    uint32_t met[LP_SPECIES_COUNT];
+
+    /* what the person at the keyboard does */
+    uint16_t work_cool[LP_WORK_COUNT];
+    uint16_t rewind, twin_t, flash_t, loud, speed, race_cool;
+    uint32_t work_run; /* ticks without a real break */
+    uint8_t twin;
+
+    /* growing and collecting */
+    uint32_t typed_total;
+    uint8_t unlocked;
+    uint8_t gift; /* lp_wear still wrapped up */
 
     bool nap, status;
 
@@ -240,8 +419,12 @@ struct lp_fx {
     uint32_t clock;
     bool primed;
     uint8_t present, prop, prop_x, prop_y, prop_z;
+    uint8_t visitor, mark;
+    uint16_t visit_t;          /* the visitor's clock, in ticks */
+    uint8_t place, old_place;  /* dissolving from one into the other */
+    uint8_t dissolve;
     struct {
-        uint8_t species, z, print_x, print_y, foot, land;
+        uint8_t species, extra, x, y, z, print_x, print_y, foot, land;
     } pet[LP_MAX_PETS];
     struct {
         uint8_t x, y, ttl;
@@ -258,8 +441,17 @@ void lp_game_event(struct lp_game *game, uint8_t event);
 /* Which animals are around, oldest first. Returns how many. */
 int lp_game_roster(const struct lp_game *game, uint8_t species[LP_MAX_PETS]);
 void lp_game_restore(struct lp_game *game, const uint8_t *species, int count);
+/* Carry on with what another half was showing. */
+void lp_game_adopt(struct lp_game *game, const struct lp_scene *scene);
+
+/* Friendships, the garden and everything earned, to be kept in flash. */
+#define LP_MEMORY_SIZE (6 + (LP_PAIRS + 1) / 2)
+void lp_game_remember(const struct lp_game *game, uint8_t memory[LP_MEMORY_SIZE]);
+void lp_game_recall(struct lp_game *game, const uint8_t *memory, int size);
 
 void lp_scene_pack(const struct lp_scene *scene, int kind, uint32_t *first, uint32_t *second);
+/* LP_PACKET_*, or -1 for something else. */
+int lp_packet_kind(uint32_t first, uint32_t second);
 /* Returns the packet kind it filled in, or -1 for something else. */
 int lp_scene_unpack(struct lp_scene *scene, uint32_t first, uint32_t second);
 

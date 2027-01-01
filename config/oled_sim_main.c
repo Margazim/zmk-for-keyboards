@@ -12,7 +12,9 @@
 #include <stdint.h>
 
 #include "src/lily58_pet.c"
+#include "src/lily58_pet_world.c"
 #include "src/lily58_pet_render.c"
+#include "src/lily58_pet_scenery.c"
 
 #define EXPORT(name) __attribute__((export_name(#name))) name
 
@@ -43,9 +45,7 @@ static bool was_linked;
 /* the split link: every packet goes through pack and unpack */
 static void transmit(void) {
     uint32_t first, second;
-    lp_scene_pack(&central.scene, LP_PACKET_WORLD, &first, &second);
-    lp_scene_unpack(&remote, first, second);
-    for (int i = 0; i < LP_MAX_PETS; i++) {
+    for (int i = 0; i < LP_PACKET_KINDS; i++) {
         lp_scene_pack(&central.scene, i, &first, &second);
         lp_scene_unpack(&remote, first, second);
     }
@@ -66,7 +66,73 @@ void EXPORT(sim_init)(uint32_t seed) {
 /* a key of the adjust layer */
 void EXPORT(sim_command)(int command) { lp_game_command(&central, (uint8_t)command); }
 
-/* one firmware tick (LP_TICK_MS); flags: 1 linked, 2 host, 4 USB output, 8 charging */
+static uint16_t work;
+static int dial_x, dial_y;
+
+/* shortcuts and media keys, one bit per lp_work */
+void EXPORT(sim_work)(int bits) { work |= (uint16_t)bits; }
+/* the encoders on the adjust layer */
+void EXPORT(sim_dial)(int dx, int dy) {
+    dial_x += dx;
+    dial_y += dy;
+}
+/* pretend this much has been typed: garden and clothes */
+void EXPORT(sim_typed)(int keys) {
+    uint8_t memory[LP_MEMORY_SIZE];
+    lp_game_remember(&central, memory);
+    for (int i = 0; i < 4; i++) {
+        memory[2 + i] = (uint8_t)((uint32_t)keys >> (8 * i));
+    }
+    central.typed_total = 0;
+    lp_game_recall(&central, memory, LP_MEMORY_SIZE);
+}
+/* set up a scene by hand, for looking at it */
+void EXPORT(sim_scene)(int place, int weather, int hour) {
+    lp_world_place(&central, (uint8_t)(place & 3));
+    lp_world_weather(&central, (uint8_t)weather);
+    central.back.hour = (uint8_t)hour;
+}
+void EXPORT(sim_visit)(int visitor, int aim) {
+    central.back.visitor = (uint8_t)visitor;
+    central.back.aim = (uint8_t)aim;
+    central.visit_t = 0;
+}
+int EXPORT(sim_play)(int game) {
+    end_game(&central, false);
+    for (int i = 0; i < LP_MAX_PETS; i++) {
+        if (has(&central, i)) {
+            start(&central.pet[i], LP_IDLE, 10);
+            central.pet[i].goal = G_IDLE;
+        }
+    }
+    for (int i = 0; i < LP_MAX_PETS; i++) {
+        if (has(&central, i) && start_game(&central, &central.pet[i], (uint8_t)game)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+int EXPORT(sim_do)(int slot, int deed) {
+    return has(&central, slot) && do_deed(&central, &central.pet[slot], deed);
+}
+/* a pose for the sprite sheet, straight into the picture */
+void EXPORT(sim_pose)(int species, int action, int facing, int t, int wear, int carry, int extra) {
+    static struct lp_scene still;
+    static struct lp_fx calm;
+    calm.clock = (uint32_t)t;
+    still = central.scene;
+    still.world = (struct lp_world){.present = 1};
+    still.back.visitor = still.back.mark = 0;
+    still.pet[0] = (struct lp_pose){.species = (uint8_t)species, .action = (uint8_t)action,
+                                    .facing = (uint8_t)facing,   .t = (uint8_t)t,
+                                    .x = 16,                     .y = 92,
+                                    .wear = (uint8_t)wear,       .carry = (uint8_t)carry,
+                                    .extra = (uint8_t)extra};
+    lp_render(frames[0], &still, &calm, 0, true);
+}
+
+/* one firmware tick (LP_TICK_MS); flags: 1 linked, 2 host, 4 USB output, 8 charging,
+ * 16 stroking key held */
 void EXPORT(sim_tick)(int keys_left, int keys_right, int enters, int backspaces, int steer,
                       int flags, int profile, int battery) {
     bool linked = (flags & 1) != 0;
@@ -78,6 +144,12 @@ void EXPORT(sim_tick)(int keys_left, int keys_right, int enters, int backspaces,
     in.enters = (uint8_t)enters;
     in.backspaces = (uint8_t)backspaces;
     in.steer = (uint8_t)steer;
+    in.stroke = (flags & 16) != 0;
+    in.work = work;
+    in.dial_x = (int8_t)dial_x;
+    in.dial_y = (int8_t)dial_y;
+    work = 0;
+    dial_x = dial_y = 0;
     in.linked = linked;
     in.host_connected = (flags & 2) != 0;
     in.usb_output = (flags & 4) != 0;
@@ -90,14 +162,7 @@ void EXPORT(sim_tick)(int keys_left, int keys_right, int enters, int backspaces,
         transmit();
     } else {
         if (was_linked) { /* the right half carries on with the same animals */
-            uint8_t species[LP_MAX_PETS];
-            int n = 0;
-            for (int i = 0; i < LP_MAX_PETS; i++) {
-                if (remote.world.present & (1 << i)) {
-                    species[n++] = remote.pet[i].species;
-                }
-            }
-            lp_game_restore(&standalone, species, n);
+            lp_game_adopt(&standalone, &remote);
             lp_game_event(&standalone, LP_EV_SPLIT_LOST);
         }
         struct lp_input own = {0};
@@ -136,5 +201,12 @@ int EXPORT(sim_emote)(int side, int slot) {
 int EXPORT(sim_prop)(int side) { return (side ? &remote : &central.scene)->world.prop; }
 int EXPORT(sim_game)(void) { return central.game; }
 int EXPORT(sim_session)(void) { return central.session; }
-int EXPORT(sim_energy)(void) { return central.energy; }
+int EXPORT(sim_energy)(void) { return central.back.energy; }
 int EXPORT(sim_mood)(void) { return central.mood; }
+int EXPORT(sim_back)(int side, int what) { /* place, weather, hour, garden, visitor, mark */
+    const struct lp_back *b = &(side ? &remote : &central.scene)->back;
+    const uint8_t all[] = {b->place, b->weather, b->hour, b->garden, b->visitor, b->mark};
+    return all[(unsigned)what % sizeof(all)];
+}
+int EXPORT(sim_hold)(void) { return central.hold; }
+int EXPORT(sim_seek)(void) { return central.seek; }
