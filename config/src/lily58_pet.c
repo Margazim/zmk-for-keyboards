@@ -22,7 +22,8 @@
 #define PETTED_TICKS 30
 #define PARTY_TICKS 60
 #define LASER_TICKS 60
-#define GAME_LIMIT 260
+#define GAME_LIMIT 400
+#define PASS_SHOTS 12 /* how often the ball is played in a rally */
 #define BOOT_TICKS 50     /* do not react to the status settling after power up */
 #define LINK_TICKS 150    /* ... or to the halves finding each other */
 #define HOST_REMIND 600   /* puzzled while no computer is listening */
@@ -45,7 +46,7 @@ enum lp_goal {
 };
 
 /* What two pets can play together. */
-enum lp_social { S_NONE, S_GREET, S_TAG, S_LEAP, S_PASS, S_DANCE, S_KINDS };
+enum lp_social { S_NONE, S_GREET, S_TAG, S_LEAP, S_PASS, S_DANCE, S_CUDDLE, S_PARADE };
 
 /* =========================================================================
  *  Helpers
@@ -85,13 +86,24 @@ static bool is_typist(const struct lp_game *g, const struct lp_pet *p) {
 
 static bool typing_now(const struct lp_game *g) { return g->quiet_ticks < 15; }
 
+/* Is the betta here? Then the meadow is its aquarium and it is alone. */
+static bool aquarium(const struct lp_game *g) {
+    for (int i = 0; i < LP_MAX_PETS; i++) {
+        if (has(g, i) && g->pet[i].species == LP_BETTA) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void x_range(const struct lp_game *g, int *lo, int *hi) {
+    int half = aquarium(g) ? 16 : PET_HALF; /* the fins need room */
     if (g->linked) {
-        *lo = PET_HALF;
-        *hi = 2 * LP_SCREEN_W - PET_HALF;
+        *lo = half;
+        *hi = 2 * LP_SCREEN_W - half;
     } else {
-        *lo = g->side * LP_SCREEN_W + PET_HALF;
-        *hi = g->side * LP_SCREEN_W + LP_SCREEN_W - PET_HALF;
+        *lo = g->side * LP_SCREEN_W + half;
+        *hi = g->side * LP_SCREEN_W + LP_SCREEN_W - half;
     }
 }
 
@@ -362,15 +374,17 @@ static void end_game(struct lp_game *g, bool happy) {
         drop_prop(g);
     }
     g->game = S_NONE;
-    g->game_cool = (uint16_t)between(g, 60, 180);
-    const uint8_t ids[2] = {g->game_a, g->game_b};
-    for (int i = 0; i < 2; i++) {
-        struct lp_pet *p = &g->pet[ids[i]];
+    g->game_cool = (uint16_t)between(g, 30, 90);
+    for (int i = 0; i < LP_MAX_PETS; i++) {
+        struct lp_pet *p = &g->pet[i];
         if (!p->in_game) {
             continue;
         }
         p->in_game = false;
         p->goal = G_IDLE;
+        if (!has(g, i)) {
+            continue;
+        }
         if (happy) {
             emote(p, LP_HEART, 16);
             start(p, LP_HAPPY, 14);
@@ -398,7 +412,15 @@ static bool free_to_play(const struct lp_game *g, const struct lp_pet *p) {
     }
 }
 
-/* a starts a game with one of the others. */
+/* What to play next: ball rallies are the favourite. */
+static uint8_t pick_game(struct lp_game *g) {
+    static const uint8_t mix[] = {S_PASS, S_PASS,  S_PASS,   S_GREET,  S_TAG,
+                                  S_LEAP, S_DANCE, S_CUDDLE, S_PARADE, S_PARADE};
+    return mix[rndn(g, (int)sizeof(mix))];
+}
+
+/* a starts a game. Rallies and parades take everybody who has time, the other
+ * games one friend. */
 static bool start_game(struct lp_game *g, struct lp_pet *a, uint8_t kind) {
     int others[LP_MAX_PETS], n = 0;
     for (int i = 0; i < LP_MAX_PETS; i++) {
@@ -409,44 +431,66 @@ static bool start_game(struct lp_game *g, struct lp_pet *a, uint8_t kind) {
     if (n == 0) {
         return false;
     }
-    struct lp_pet *b = &g->pet[others[rndn(g, n)]];
+    if (kind != S_PASS && kind != S_PARADE && n > 1) {
+        others[0] = others[rndn(g, n)];
+        n = 1;
+    }
 
     g->game = kind;
-    g->game_a = (uint8_t)slot_of(g, a);
-    g->game_b = (uint8_t)slot_of(g, b);
     g->game_step = 0;
     g->game_t = 0;
-    a->in_game = b->in_game = true;
-    a->zoom_left = b->zoom_left = 0;
+    g->players = (uint8_t)(n + 1);
+    g->player[0] = (uint8_t)slot_of(g, a);
+    for (int i = 0; i < n; i++) {
+        g->player[i + 1] = (uint8_t)others[i];
+    }
+    for (int i = 0; i < g->players; i++) {
+        struct lp_pet *p = &g->pet[g->player[i]];
+        p->in_game = true;
+        p->zoom_left = 0;
+        p->goal = G_GAME;
+        start(p, LP_IDLE, 200);
+    }
 
+    struct lp_pet *b = &g->pet[g->player[1]];
     int a_left = a->x <= b->x;
     int mid = iclamp(PX(a->y + b->y) / 2, 44, 104);
     int shared = PX(b->x) >= LP_SCREEN_W;
 
     switch (kind) {
     case S_TAG:
-        b->goal = G_GAME;
-        start(b, LP_IDLE, 200);
-        a->goal = G_GAME;
-        start(a, LP_IDLE, 200);
         emote(a, LP_BANG, 10);
+        break;
+    case S_PARADE: /* the leader sets off by itself */
+        emote(a, LP_NOTE, 20);
         break;
     case S_LEAP: /* in a line, the one behind jumps first */
         walk_to(g, b, screen_x(g, shared, 16), 96, false, G_GAME);
         walk_to(g, a, screen_x(g, shared, 16), 118, false, G_GAME);
         break;
+    case S_CUDDLE: /* side by side is too wide for one screen: one above the other */
+        walk_to(g, a, screen_x(g, shared, 16), iclamp(mid + 12, 56, 116), false, G_GAME);
+        walk_to(g, b, screen_x(g, shared, 16), iclamp(mid - 12, 32, 92), false, G_GAME);
+        break;
     case S_PASS:
         drop_prop(g);
-        /* fall through */
+        for (int i = 0; i < g->players; i++) { /* a zigzag, or a line on one screen */
+            struct lp_pet *p = &g->pet[g->player[i]];
+            int screen = (i & 1) ? a_left : !a_left;
+            int y = g->players == 2 ? mid : i == 0 ? 56 : i == 1 ? 82 : 108;
+            if (!g->linked) {
+                y = g->players == 2 ? (i ? mid - 24 : mid + 24) : 112 - 34 * i;
+            }
+            walk_to(g, p, screen_x(g, screen, screen ? 18 : 14), y, false, G_GAME);
+        }
+        break;
     default: /* face to face: across the screens, or one above the other */
         if (g->linked) {
-            int edge = kind == S_PASS ? 14 : 18;
-            walk_to(g, a, a_left ? edge : 2 * LP_SCREEN_W - edge, mid, false, G_GAME);
-            walk_to(g, b, a_left ? 2 * LP_SCREEN_W - edge : edge, mid, false, G_GAME);
+            walk_to(g, a, a_left ? 18 : 2 * LP_SCREEN_W - 18, mid, false, G_GAME);
+            walk_to(g, b, a_left ? 2 * LP_SCREEN_W - 18 : 18, mid, false, G_GAME);
         } else {
-            int half = kind == S_PASS ? 24 : 15;
-            walk_to(g, a, screen_x(g, 0, 16), mid + half, false, G_GAME);
-            walk_to(g, b, screen_x(g, 0, 16), mid - half, false, G_GAME);
+            walk_to(g, a, screen_x(g, 0, 16), mid + 15, false, G_GAME);
+            walk_to(g, b, screen_x(g, 0, 16), mid - 15, false, G_GAME);
         }
         break;
     }
@@ -521,23 +565,30 @@ static void leap_step(struct lp_game *g, struct lp_pet *a, struct lp_pet *b) {
 
 #define PASS_FLIGHT 12
 
-static void pass_step(struct lp_game *g, struct lp_pet *a, struct lp_pet *b) {
+static void pass_step(struct lp_game *g) {
+    int n = g->players;
     if (g->game_step == 0) {
-        if (arrived(a) && arrived(b)) {
-            drop_prop(g);
-            g->prop = LP_BALL;
-            g->prop_x = a->x;
-            g->prop_y = a->y;
-            g->prop_life = 300;
-            g->game_step = 1;
-            g->game_t = 0;
+        for (int i = 0; i < n; i++) {
+            if (!arrived(&g->pet[g->player[i]])) {
+                return;
+            }
         }
+        const struct lp_pet *first = &g->pet[g->player[0]];
+        drop_prop(g);
+        g->prop = LP_BALL;
+        g->prop_x = first->x;
+        g->prop_y = first->y;
+        g->prop_life = 300;
+        g->game_step = 1;
+        g->game_t = 0;
         return;
     }
-    struct lp_pet *kicker = (g->game_step & 1) ? a : b;
-    struct lp_pet *taker = kicker == a ? b : a;
-    face_partner(a, b);
-    face_partner(b, a);
+    struct lp_pet *kicker = &g->pet[g->player[(g->game_step - 1) % n]];
+    struct lp_pet *taker = &g->pet[g->player[g->game_step % n]];
+    for (int i = 0; i < n; i++) { /* everybody keeps an eye on the ball */
+        struct lp_pet *p = &g->pet[g->player[i]];
+        face_partner(p, p == taker ? kicker : taker);
+    }
 
     if (g->game_t <= PASS_FLIGHT) { /* a lob towards the other one's paws */
         int aside = taker->x > kicker->x ? -8 : taker->x < kicker->x ? 8 : 0;
@@ -549,7 +600,8 @@ static void pass_step(struct lp_game *g, struct lp_pet *a, struct lp_pet *b) {
         g->prop_z = Q(arc(g->game_t, PASS_FLIGHT, 14));
         g->roll = (uint16_t)(g->roll + 40);
     } else if (g->game_t == PASS_FLIGHT + 1) {
-        if (g->game_step >= 6) {
+        if (g->game_step >= PASS_SHOTS) {
+            g->mood = (uint8_t)imin(100, g->mood + 4);
             end_game(g, true);
             return;
         }
@@ -561,6 +613,58 @@ static void pass_step(struct lp_game *g, struct lp_pet *a, struct lp_pet *b) {
     }
 }
 
+/* Nestling up: sit close, trade hearts. */
+static void cuddle_step(struct lp_game *g, struct lp_pet *a, struct lp_pet *b) {
+    if (g->game_step == 0) {
+        if (arrived(a) && arrived(b)) {
+            g->game_step = 1;
+            g->game_t = 0;
+            start(a, LP_SIT, 200);
+            start(b, LP_SIT, 200);
+        }
+        return;
+    }
+    face_partner(a, b);
+    face_partner(b, a);
+    if (g->game_t % 16 == 4) {
+        emote((g->game_t & 16) ? b : a, LP_HEART, 12);
+    }
+    if (g->game_t > 70) {
+        g->mood = (uint8_t)imin(100, g->mood + 4);
+        end_game(g, true);
+    }
+}
+
+/* Follow the leader across the meadow. */
+static void parade_step(struct lp_game *g) {
+    struct lp_pet *lead = &g->pet[g->player[0]];
+    if (arrived(lead)) {
+        if (++g->game_step > 3) {
+            end_game(g, true);
+            return;
+        }
+        int x, y;
+        random_spot(g, lead, &x, &y);
+        walk_to(g, lead, x, y, false, G_GAME);
+        emote(lead, LP_NOTE, 16);
+    }
+    for (int i = 1; i < g->players; i++) {
+        struct lp_pet *p = &g->pet[g->player[i]];
+        const struct lp_pet *ahead = &g->pet[g->player[i - 1]];
+        if (distance(p->x - ahead->x, p->y - ahead->y) <= Q(28)) {
+            if (walking(p)) {
+                p->z = 0;
+                start(p, LP_IDLE, 200);
+            }
+        } else if (walking(p)) {
+            p->tx = ahead->x;
+            p->ty = ahead->y;
+        } else if (p->action == LP_IDLE) {
+            walk_to(g, p, PX(ahead->x), PX(ahead->y), false, G_GAME);
+        }
+    }
+}
+
 static void game_step(struct lp_game *g) {
     if (g->game == S_NONE) {
         if (g->game_cool > 0) {
@@ -568,11 +672,15 @@ static void game_step(struct lp_game *g) {
         }
         return;
     }
-    struct lp_pet *a = &g->pet[g->game_a], *b = &g->pet[g->game_b];
-    if (!has(g, g->game_a) || !has(g, g->game_b) || ++g->game_t > GAME_LIMIT) {
+    bool all_here = true;
+    for (int i = 0; i < g->players; i++) {
+        all_here &= has(g, g->player[i]) && g->pet[g->player[i]].in_game;
+    }
+    if (!all_here || ++g->game_t > GAME_LIMIT) {
         end_game(g, false);
         return;
     }
+    struct lp_pet *a = &g->pet[g->player[0]], *b = &g->pet[g->player[1]];
 
     switch (g->game) {
     case S_GREET:
@@ -614,7 +722,13 @@ static void game_step(struct lp_game *g) {
         leap_step(g, a, b);
         break;
     case S_PASS:
-        pass_step(g, a, b);
+        pass_step(g);
+        break;
+    case S_CUDDLE:
+        cuddle_step(g, a, b);
+        break;
+    case S_PARADE:
+        parade_step(g);
         break;
     default:
         end_game(g, false);
@@ -657,6 +771,28 @@ static void chase(struct lp_game *g, struct lp_pet *p, uint8_t goal) {
     walk_to(g, p, PX(g->prop_x), PX(g->prop_y), true, goal);
 }
 
+/* The betta's day: gliding, hovering, darting and showing off its fins. */
+static void choose_fish(struct lp_game *g, struct lp_pet *p) {
+    int r = rndn(g, 100), x, y;
+    if (r < 48) {
+        random_spot(g, p, &x, &y);
+        walk_to(g, p, x, y, false, G_IDLE);
+    } else if (r < 54) {
+        random_spot(g, p, &x, &y);
+        walk_to(g, p, x, y, true, G_IDLE);
+    } else if (r < 72) {
+        start(p, LP_IDLE, (uint16_t)between(g, 20, 45));
+    } else if (r < 90) { /* flaring, then a bubble nest */
+        start(p, LP_SPECIAL, SPECIAL_TICKS);
+    } else { /* live food */
+        if (g->prop == LP_NO_PROP) {
+            spawn_critter(g);
+        }
+        p->goal = G_CRITTER;
+        start(p, LP_IDLE, 10);
+    }
+}
+
 static void choose(struct lp_game *g, struct lp_pet *p) {
     p->goal = G_IDLE;
     if (p->in_game) {
@@ -682,6 +818,15 @@ static void choose(struct lp_game *g, struct lp_pet *p) {
         return;
     }
 
+    if (p->species == LP_BETTA) {
+        if (g->prop == LP_CRITTER && g->prop_life > 0 && chance(g, 50)) {
+            chase(g, p, G_CRITTER);
+        } else {
+            choose_fish(g, p);
+        }
+        return;
+    }
+
     int r = rndn(g, 100);
     if (g->energy < 25 && r < 45) {
         start(p, LP_SIT, (uint16_t)between(g, 30, 60));
@@ -697,8 +842,8 @@ static void choose(struct lp_game *g, struct lp_pet *p) {
         return;
     }
     /* company is the most fun */
-    if (g->game == S_NONE && g->game_cool == 0 && chance(g, 50) &&
-        start_game(g, p, (uint8_t)between(g, S_NONE + 1, S_KINDS - 1))) {
+    if (g->game == S_NONE && g->game_cool == 0 && chance(g, 70) &&
+        start_game(g, p, pick_game(g))) {
         return;
     }
 
@@ -888,11 +1033,17 @@ static void walk_step(struct lp_game *g, struct lp_pet *p) {
     }
 
     int speed = run ? 44 : 18;
+    if (p->species == LP_BETTA) { /* glides */
+        speed = run ? 30 : 12;
+    }
+    if (p->in_game && g->game == S_PARADE && slot_of(g, p) != g->player[0]) {
+        speed = 24; /* keep up! */
+    }
     if (g->energy < 25) {
         speed = speed * 2 / 3;
     }
     if (p->in_game && g->game == S_TAG) { /* the chaser is a bit faster */
-        bool it = slot_of(g, p) == ((g->game_step & 1) ? g->game_b : g->game_a);
+        bool it = slot_of(g, p) == g->player[g->game_step & 1];
         speed = it ? 50 : 32;
     }
 
@@ -949,8 +1100,7 @@ static void special_step(struct lp_game *g, struct lp_pet *p) {
             emote(p, LP_NOTE, 10);
         }
         break;
-    case LP_BETTA: /* round and round in the bowl */
-        p->facing = (t % 30) < 15 ? LP_RIGHT : LP_LEFT;
+    case LP_BETTA: /* fins spread, facing you sideways; see the renderer */
         break;
     case LP_AXOLOTL: /* bobbing in the water */
         p->z = (uint8_t)(((t / 4) & 1) * 2);
@@ -1161,7 +1311,8 @@ static void watch(struct lp_game *g, struct lp_pet *p) {
         p->look = dy < -10 ? LP_LOOK_UP : LP_LOOK_DOWN;
     }
     /* a butterfly may settle on a patient pet */
-    if (g->prop == LP_CRITTER && !g->perch && p->species != LP_FROG && g->prop_life > 0 &&
+    if (g->prop == LP_CRITTER && !g->perch && p->species != LP_FROG && p->species != LP_BETTA &&
+        g->prop_life > 0 &&
         iabs(dx) < 14 && iabs(dy) < 30 && chance(g, 3)) {
         g->perch = (uint8_t)(slot_of(g, p) + 1);
         g->perch_t = 30;
@@ -1488,6 +1639,15 @@ static void remove_pet(struct lp_game *g, int slot) {
 }
 
 static void add_pet(struct lp_game *g, uint8_t species) {
+    /* the betta is never kept with others: it empties the meadow, and anyone
+     * else arriving drains the water again */
+    for (int i = 0; i < LP_MAX_PETS; i++) {
+        if (has(g, i) && (species == LP_BETTA || g->pet[i].species == LP_BETTA)) {
+            drop_prop(g);
+            remove_pet(g, i);
+        }
+    }
+
     int slot = -1;
     for (int i = LP_MAX_PETS - 1; i >= 0; i--) {
         if (!has(g, i)) {
@@ -1569,6 +1729,13 @@ void lp_game_restore(struct lp_game *g, const uint8_t *species, int count) {
     drop_prop(g);
     g->present = 0;
     g->typist = 0;
+    for (int i = 0; i < count; i++) {
+        if (species[i] == LP_BETTA) { /* saved by an older version with friends */
+            species = &species[i];
+            count = 1;
+            break;
+        }
+    }
     for (int i = 0; i < count && i < LP_MAX_PETS; i++) {
         if (species[i] < LP_SPECIES_COUNT && find(g, species[i]) < 0) {
             add_pet(g, species[i]);
@@ -1635,9 +1802,15 @@ static int species_of(uint8_t command) {
 static void toggle_pet(struct lp_game *g, uint8_t species) {
     int slot = find(g, species);
     if (slot < 0) {
+        if (species == LP_BETTA) {
+            g->before_n = (uint8_t)lp_game_roster(g, g->before);
+        }
         add_pet(g, species);
     } else if (g->status) {
         return; /* coming back from the status screen: just show it */
+    } else if (species == LP_BETTA) { /* back to the friends from before */
+        static const uint8_t cat = LP_CAT;
+        lp_game_restore(g, g->before_n ? g->before : &cat, g->before_n ? g->before_n : 1);
     } else if (pet_count(g) > 1) {
         remove_pet(g, slot);
     } else { /* the last one stays, and says so */
@@ -1752,6 +1925,28 @@ void lp_game_command(struct lp_game *g, uint8_t command) {
         }
         break;
     case LP_CMD_BALL: {
+        if (pet_count(g) > 1) { /* everybody drops what they do and passes it around */
+            struct lp_pet *first = NULL;
+            end_game(g, false);
+            drop_prop(g);
+            for (int i = 0; i < LP_MAX_PETS; i++) {
+                struct lp_pet *p = &g->pet[i];
+                if (!has(g, i) || is_typist(g, p)) {
+                    continue;
+                }
+                if (p->action == LP_SPECIAL) { /* hop out of the toy first */
+                    p->y = (int16_t)imin(p->y + Q(28), Q(PET_MAX_Y - 5));
+                }
+                p->z = 0;
+                p->goal = G_IDLE;
+                emote(p, LP_BANG, 8);
+                start(p, LP_IDLE, 5);
+                first = p;
+            }
+            if (first && start_game(g, first, S_PASS)) {
+                break;
+            }
+        }
         int x = screen_x(g, rndn(g, 2), 16), y = between(g, 48, 100);
         spawn_ball(g, x, y);
         for (int i = 0; i < LP_MAX_PETS; i++) {
@@ -1774,7 +1969,7 @@ void lp_game_command(struct lp_game *g, uint8_t command) {
         }
         for (int i = 0; i < LP_MAX_PETS && !playing; i++) {
             if (has(g, i)) {
-                playing = start_game(g, &g->pet[i], (uint8_t)between(g, S_NONE + 1, S_KINDS - 1));
+                playing = start_game(g, &g->pet[i], pick_game(g));
             }
         }
         for (int i = 0; i < LP_MAX_PETS && !playing; i++) {

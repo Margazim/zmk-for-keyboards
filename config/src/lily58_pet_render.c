@@ -199,8 +199,6 @@ static const struct look_def LOOKS[LP_SPECIES_COUNT] = {
                     4, true, &mouth_axo, &mouth_axo_open, 8},
     [LP_PARROT] = {&par_side, &par_side, NULL, NULL, NULL, 0, 0, 0, 0, 0, 0, true, &mouth_smile,
                    &mouth_open, 0},
-    [LP_BETTA] = {&betta_body, &betta_body, NULL, NULL, NULL, 0, 0, 0, 0, 0, 0, true, &mouth_smile,
-                  &mouth_open, 0},
 };
 
 enum eyes { E_OPEN, E_BLINK, E_HAPPY, E_SHUT, E_WIDE, E_WORRY };
@@ -414,26 +412,6 @@ static void compose_parrot(const struct lp_pose *s, uint32_t clock) {
         }
         put(x + 14, top + 13, LIT);
         put(x + 15, top + 13, LIT);
-    }
-}
-
-/* The betta is always seen from the side (facing right, mirrored later). */
-static void compose_betta(const struct lp_pose *s, uint32_t clock) {
-    bool quick = s->action == LP_WALK || s->action == LP_RUN || s->action == LP_DANCE ||
-                 s->action == LP_SPECIAL || s->action == LP_HAPPY;
-    uint32_t beat = s->action == LP_SLEEP ? 12u : quick ? 2u : 6u;
-    int top = AY - betta_body.h + 1;
-
-    part(((clock / beat) & 1) ? &betta_tail_a : &betta_tail_b, AX - 13, top + 1, false);
-    part(&betta_body, AX - 5, top, false);
-
-    enum eyes e = expression(s, clock);
-    int look = s->look == LP_LOOK_UP ? -1 : s->look == LP_LOOK_DOWN ? 1 : 0;
-    small_eye(e, AX + 5, top + 7 + look);
-    put(AX + 9, top + 11, DARK); /* the upturned mouth */
-    put(AX + 10, top + 10, DARK);
-    if (mouth_is_open(s, clock) || (clock % 40) < 6) { /* blub */
-        put(AX + 10, top + 11, DARK);
     }
 }
 
@@ -735,10 +713,7 @@ static void compose(const struct lp_pose *s, uint32_t clock) {
                 (s->action == LP_WALK || s->action == LP_RUN || s->action == LP_JUMP ||
                  s->action == LP_POUNCE || s->action == LP_SWIPE ||
                  (s->action == LP_SPECIAL && (s->species == LP_HAM || s->species == LP_DOG)));
-
-    if (s->species == LP_BETTA) {
-        compose_betta(s, clock);
-    } else if (s->species == LP_PARROT) {
+    if (s->species == LP_PARROT) {
         compose_parrot(s, clock);
     } else if (s->action == LP_SLEEP) {
         compose_sleep(s, d, clock);
@@ -983,27 +958,6 @@ static void toy_back(struct canvas *c, const struct lp_pose *s, uint32_t clock, 
         px(c, x + 9, y - 11, 1);
         ellipse(c, x + 9 + (active ? (int)((clock / 3) & 1) : 0), y - 8, 2, 2, 1, false);
         break;
-    case LP_BETTA: { /* a round fish bowl */
-        ring(c, x, y - 11, 15, 14, 1);
-        for (int dx = -8; dx <= 8; dx++) { /* the opening at the top */
-            px(c, x + dx, y - 25, 0);
-            px(c, x + dx, y - 24, 0);
-        }
-        hline(c, x - 9, x + 9, y - 25, 1);
-        for (int dx = -12; dx <= 12; dx++) {
-            int wave = (int)(((uint32_t)(dx + 16) + clock / 3) % 8);
-            px(c, x + dx, y - 20 + (wave < 4 ? 0 : 1), (dx & 1) == 0);
-        }
-        for (int dx = -9; dx <= 9; dx++) { /* gravel */
-            px(c, x + dx, y + 1 + (dx & 1), 1);
-        }
-        for (int i = 0; i < 5; i++) { /* a water plant */
-            int sway = (int)(((clock / 7) + (uint32_t)i) & 1);
-            px(c, x - 11 + sway, y - 2 - i * 2, 1);
-            px(c, x - 11 + sway, y - 3 - i * 2, 1);
-        }
-        break;
-    }
     case LP_AXOLOTL: { /* a little pond */
         ellipse(c, x, y - 2, 15, 7, 1, false);
         ellipse(c, x, y - 2, 13, 5, 0, false);
@@ -1106,14 +1060,6 @@ static void toy_front(struct canvas *c, const struct lp_pose *s, uint32_t clock,
             hline(c, x - 10, x + 10, y - 12, 1);
         }
         break;
-    case LP_BETTA:
-        if (occupied) {
-            for (int i = 0; i < 2; i++) {
-                int life = (int)((clock + (uint32_t)i * 9) % 18);
-                ring(c, x + 9 - i * 16, y - 10 - life, 1, 1, 1);
-            }
-        }
-        break;
     case LP_AXOLOTL:
         if (occupied) { /* water line and bubbles */
             for (int dx = -12; dx <= 12; dx++) {
@@ -1142,9 +1088,22 @@ static const struct lp_sprite *snack_for(uint8_t species) {
 }
 
 /* The ball or the butterfly. */
-static void draw_prop(struct canvas *c, const struct lp_world *w, bool fly, uint32_t clock) {
+static void draw_prop(struct canvas *c, const struct lp_world *w, bool fly, bool wet,
+                      uint32_t clock) {
     int x = w->prop_x, y = w->prop_y, z = w->prop_z;
-    if (w->prop == LP_BALL) {
+    if (wet && w->prop == LP_BALL) { /* a big bubble to nudge around */
+        ring(c, x, y - 4 - z, 4, 4, 1);
+        px(c, x - 2, y - 6 - z, 1);
+        px(c, x - 1, y - 6 - z, 1);
+        px(c, x - 2, y - 5 - z, 1);
+    } else if (wet && w->prop == LP_CRITTER) { /* a tiny shrimp */
+        int kick = (int)(clock & 2) / 2;
+        hline(c, x - 2, x + 2, y - z, 1);
+        hline(c, x - 1, x + 1, y - z - 1, 1);
+        px(c, x + 3, y - z - 2, 1);
+        px(c, x - 3, y - z + 1 - kick * 2, 1);
+        px(c, x, y - z + 1 + kick, 1);
+    } else if (w->prop == LP_BALL) {
         static const struct lp_sprite *const roll[4] = {&ball_a, &ball_b, &ball_c, &ball_b};
         ellipse(c, x, y, 3, 1, 1, true);
         stamp(c, roll[w->prop_frame & 3], x - 3, y - 7 - z);
@@ -1187,10 +1146,10 @@ static void draw_food(struct canvas *c, const struct lp_pose *s) {
                    (s->x / LP_SCREEN_W) * LP_SCREEN_W + LP_SCREEN_W - 5);
         ellipse(c, x, y + 1, imax(2, 5 - z / 8), 1, 1, true);
     } else if (s->species == LP_BETTA) { /* flakes float right by its mouth */
-        x += s->facing == LP_LEFT ? -11 : 11;
+        x += s->facing == LP_LEFT ? -14 : 14;
         x = iclamp(x, (s->x / LP_SCREEN_W) * LP_SCREEN_W + 4,
                    (s->x / LP_SCREEN_W) * LP_SCREEN_W + LP_SCREEN_W - 5);
-        y = s->y - 9;
+        y = s->y - 14;
     } else {
         ellipse(c, x, y + 1, imax(2, 5 - z / 8), 1, 1, true);
     }
@@ -1206,7 +1165,7 @@ static void draw_food(struct canvas *c, const struct lp_pose *s) {
 /* Your hand, stroking. */
 static void draw_hand(struct canvas *c, const struct lp_pose *s, uint32_t clock) {
     const struct look_def *d = &LOOKS[s->species];
-    int tall = d->head->h + (d->body ? d->body->h - d->overlap : 0);
+    int tall = s->species == LP_BETTA ? 27 : d->head->h + (d->body ? d->body->h - d->overlap : 0);
     int k = (int)(clock % 12);
     int swing = (k < 6 ? k : 12 - k) - 3;
     int y = imax(0, s->y - tall - 7 + (swing * swing) / 4);
@@ -1292,7 +1251,7 @@ static void draw_emote(struct canvas *c, const struct lp_pose *s, uint32_t clock
     int x = local > 16 ? s->x - 9 - w : s->x + 9;
     x = iclamp(x, (s->x / LP_SCREEN_W) * LP_SCREEN_W + 1,
                (s->x / LP_SCREEN_W) * LP_SCREEN_W + LP_SCREEN_W - w - 1);
-    int y = s->y - s->z - 29 - bob;
+    int y = s->y - s->z - (s->species == LP_BETTA ? 40 : 29) - bob;
     y = imax(1, y);
 
     /* news about the keyboard get a thought bubble so they do not drown */
@@ -1343,8 +1302,13 @@ static void pet_fx(struct lp_fx *fx, const struct lp_pose *s, int slot) {
     bool moving = s->action == LP_WALK || s->action == LP_RUN;
     bool airborne = s->species == LP_BETTA || s->species == LP_PARROT;
 
-    if (s->species == LP_BETTA && (clock % (moving ? 5u : 17u)) == 0) {
-        particle(fx, P_BUBBLE, s->x + (s->facing == LP_LEFT ? -11 : 11), s->y - 14, 0, -1, 11);
+    if (s->species == LP_BETTA) {
+        bool nest = s->action == LP_SPECIAL && s->t >= 36;
+        if ((clock % (nest ? 2u : moving ? 6u : 19u)) == 0) {
+            particle(fx, P_BUBBLE,
+                     s->x + (s->facing == LP_LEFT ? -15 : 15) + (nest ? (int)(clock % 5) - 2 : 0),
+                     s->y - 18, 0, nest ? -2 : -1, nest ? 24 : 12);
+        }
     }
     if (airborne) { /* swims or flies: leaves no trace */
         moving = false;
@@ -1496,6 +1460,307 @@ static void draw_fx(struct canvas *c, const struct lp_fx *fx) {
 
 /* ---------- a whole frame ---------- */
 
+/* =========================================================================
+ *  The betta: a male with flowing fins, drawn point by point so that they can
+ *  ripple. It lives alone in its own water landscape.
+ * ========================================================================= */
+
+#define FW 32
+#define FH 40
+#define FX0 19 /* body centre inside the buffer; the fish faces right */
+#define FY0 20
+
+static uint8_t fish[FH][FW];
+
+static void fput(int x, int y, uint8_t v) {
+    x += FX0;
+    y += FY0;
+    if (x >= 0 && x < FW && y >= 0 && y < FH) {
+        fish[y][x] = v;
+    }
+}
+
+static uint8_t fget(int x, int y) {
+    x += FX0;
+    y += FY0;
+    return (x >= 0 && x < FW && y >= 0 && y < FH) ? fish[y][x] : CLEAR;
+}
+
+/* the body, column by column from x = -6 to the upturned mouth at x = 11 */
+static const int8_t body_top[18] = {-1, -2, -2, -3, -4, -4, -5, -5, -5,
+                                    -5, -5, -5, -4, -4, -3, -3, -2, -1};
+static const int8_t body_bot[18] = {1, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 4, 4, 3, 3, 2, 1, 0};
+
+static bool in_body(int x, int y) {
+    return x >= -6 && x <= 11 && y >= body_top[x + 6] && y <= body_bot[x + 6];
+}
+
+static const int8_t next4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+
+/* One fin is collected here first: 0 outside, DARK or LIT inside. */
+static uint8_t web[FH][FW];
+
+static void wput(int x, int y, bool lit) {
+    x += FX0;
+    y += FY0;
+    if (x >= 0 && x < FW && y >= 0 && y < FH) {
+        web[y][x] = lit ? LIT : DARK;
+    }
+}
+
+static bool in_web(int x, int y) {
+    return x >= 0 && x < FW && y >= 0 && y < FH && web[y][x] != CLEAR;
+}
+
+/* Add the collected fin to the fish: a bright rim, and a dark seam where it
+ * lies over what is already there. */
+static void add_fin(void) {
+    for (int y = 0; y < FH; y++) {
+        for (int x = 0; x < FW; x++) {
+            if (web[y][x] == CLEAR) {
+                continue;
+            }
+            bool rim = false;
+            for (int i = 0; i < 4; i++) {
+                int nx = x + next4[i][0], ny = y + next4[i][1];
+                if (!in_web(nx, ny)) {
+                    rim = true;
+                    if (nx >= 0 && nx < FW && ny >= 0 && ny < FH && fish[ny][nx] != CLEAR) {
+                        fish[ny][nx] = DARK;
+                    }
+                }
+            }
+            fish[y][x] = rim ? LIT : web[y][x];
+        }
+    }
+    for (int y = 0; y < FH; y++) {
+        for (int x = 0; x < FW; x++) {
+            web[y][x] = CLEAR;
+        }
+    }
+}
+
+/* spread: how far the fins are opened, in percent */
+static void betta_fins(uint32_t phase, int spread, bool wave) {
+    /* tail: a rounded half moon on a narrow stem, ribbed like a fan */
+    static const uint8_t tail[13] = {2, 3, 4, 6, 7, 8, 9, 10, 11, 11, 10, 8, 5};
+    for (int d = 0; d < 13; d++) {
+        int x = -6 - d, h = tail[d] * spread / 100;
+        int w = wave ? circ_x((int)phase - d, 3) * d / 12 : 0;
+        for (int y = -h; y <= h; y++) {
+            bool rib = d < 2;
+            for (int k = -3; k <= 3; k++) {
+                rib |= y == k * h / 3;
+            }
+            wput(x, y + w, rib);
+        }
+    }
+    add_fin();
+
+    /* back fin: a flag swept up and back */
+    static const int8_t flag_top[17] = {-13, -15, -17, -17, -17, -16, -15, -14, -13,
+                                        -12, -11, -10, -9,  -8,  -7,  -6,  -5};
+    static const int8_t flag_low[17] = {-12, -12, -12, -12, -11, -10, -9, -8, -7,
+                                        -6,  -5,  -4,  -4,  -4,  -4,  -4, -4};
+    for (int i = 0; i < 17; i++) {
+        int x = i - 13;
+        int w = wave && x < -4 ? circ_x((int)phase - x, 3) * (-4 - x) / 11 : 0;
+        for (int y = flag_top[i] * spread / 100; y <= flag_low[i] * spread / 100; y++) {
+            wput(x, y + w, (x - y + 60) % 3 == 0);
+        }
+    }
+    add_fin();
+
+    /* belly fin: long and deep */
+    static const int8_t veil_end[17] = {14, 16, 17, 18, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 5};
+    static const int8_t veil_top[17] = {13, 13, 13, 12, 11, 10, 8, 6, 4, 3, 3, 3, 3, 3, 3, 3, 4};
+    for (int i = 0; i < 17; i++) {
+        int x = i - 12;
+        int w = wave && x < -3 ? circ_x((int)phase - x + 5, 3) * (-3 - x) / 11 : 0;
+        for (int y = veil_top[i] * spread / 100; y <= veil_end[i] * spread / 100; y++) {
+            wput(x, y + w, (x + y + 60) % 3 == 0);
+        }
+    }
+    add_fin();
+
+    /* two long ribbons under the chin */
+    for (int r = 0; r < 2; r++) {
+        for (int k = 0; k < 11 * spread / 100; k++) {
+            int x = 8 - 3 * r - k / 3 + (wave ? circ_x((int)phase - k + r * 5, 3) * k / 11 : 0);
+            fput(x + 1, 4 + k, DARK);
+            fput(x - 1, 4 + k, DARK);
+            fput(x, 4 + k, LIT);
+        }
+    }
+}
+
+static void draw_betta(struct canvas *c, const struct lp_pose *s, uint32_t clock) {
+    bool asleep = s->action == LP_SLEEP;
+    bool flare = s->action == LP_SPECIAL && s->t < 36; /* showing off */
+    bool swimming = s->action == LP_WALK || s->action == LP_RUN || s->action == LP_DANCE;
+
+    for (int y = 0; y < FH; y++) {
+        for (int x = 0; x < FW; x++) {
+            fish[y][x] = CLEAR;
+        }
+    }
+    betta_fins(swimming ? clock * 2 : clock, asleep ? 70 : flare ? 115 : 100, !asleep && !flare);
+
+    if (flare) { /* the gill "beard" stands out */
+        static const uint8_t beard[7] = {2, 4, 5, 5, 4, 3, 2};
+        for (int i = 0; i < 7; i++) {
+            int x = 1 + i, y0 = body_bot[x + 6] + 1;
+            for (int y = y0; y < y0 + beard[i]; y++) {
+                fput(x, y, y == y0 + beard[i] - 1 || ((x + y) & 1) ? LIT : DARK);
+            }
+            fput(x, y0 + beard[i], DARK);
+        }
+    }
+
+    /* body, with a dark seam against the fins */
+    for (int x = -6; x <= 11; x++) {
+        for (int y = body_top[x + 6]; y <= body_bot[x + 6]; y++) {
+            for (int i = 0; i < 4; i++) {
+                int nx = x + next4[i][0], ny = y + next4[i][1];
+                if (x > -5 && !in_body(nx, ny) && fget(nx, ny) != CLEAR) {
+                    fput(nx, ny, DARK);
+                }
+            }
+        }
+    }
+    for (int x = -6; x <= 11; x++) {
+        for (int y = body_top[x + 6]; y <= body_bot[x + 6]; y++) {
+            fput(x, y, LIT);
+        }
+    }
+
+    static const int8_t marks[][2] = {/* gill line */ {4, -3}, {3, -2}, {3, -1}, {3, 0},
+                                      {3, 1}, {4, 2},
+                                      /* scales */ {-3, 0}, {-1, -1}, {-1, 2}, {1, 0},
+                                      /* mouth, turned up */ {10, -1}, {9, 0}};
+    for (unsigned i = 0; i < sizeof(marks) / sizeof(marks[0]); i++) {
+        fput(marks[i][0], marks[i][1], DARK);
+    }
+    if (mouth_is_open(s, clock) || (clock % 40) < 6) { /* blub */
+        fput(10, 0, DARK);
+    }
+
+    /* the little side fin flutters */
+    int flap = asleep ? 0 : (int)((clock / 3) & 1);
+    for (int k = 0; k < 4; k++) {
+        for (int x = 1 - k; x <= 2 - k / 2; x++) {
+            fput(x, 2 + k + flap, LIT);
+        }
+        fput(-k, 2 + k + flap, DARK);
+        fput(3 - k / 2, 2 + k + flap, DARK);
+    }
+
+    enum eyes e = expression(s, clock);
+    if (e == E_SHUT || e == E_BLINK || e == E_HAPPY) {
+        for (int x = 6; x <= 8; x++) {
+            fput(x, e == E_HAPPY && x == 7 ? -2 : -1, DARK);
+        }
+    } else {
+        int look = s->look == LP_LOOK_UP ? -1 : s->look == LP_LOOK_DOWN ? 1 : 0;
+        for (int y = -2; y <= 0; y++) {
+            for (int x = 6; x <= 8; x++) {
+                fput(x, y + look, DARK);
+            }
+        }
+        fput(7, -2 + look, LIT);
+    }
+
+    int dir = s->facing == LP_LEFT ? -1 : 1;
+    int bob = asleep ? 0 : (int)((clock / 8) & 1);
+    int cx = s->x + 3 * dir;
+    int cy = iclamp(s->y - s->z - (asleep ? 13 : 16) - bob, 20, 106);
+    for (int y = 0; y < FH; y++) {
+        for (int x = 0; x < FW; x++) {
+            int lx = x - FX0, ly = y - FY0, sx = cx + dir * lx;
+            uint8_t v = fish[y][x];
+            if (v != CLEAR) {
+                px(c, sx, cy + ly, v == LIT);
+                continue;
+            }
+            for (int i = 0; i < 4; i++) { /* a halo keeps the plants apart */
+                if (fget(lx + next4[i][0], ly + next4[i][1]) != CLEAR) {
+                    px(c, sx, cy + ly, 0);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/* The meadow turns into water while the betta is there. */
+static void water(struct canvas *c, uint32_t clock) {
+    static const uint8_t surface[8] = {0, 0, 1, 1, 2, 2, 1, 1};
+    static const uint8_t weeds[][2] = {{2, 46}, {6, 24}, {27, 16}, {35, 30}, {57, 54}, {61, 24}};
+    static const uint8_t bubbles[][2] = {{12, 0}, {22, 61}, {41, 30}, {50, 92}, {9, 47}};
+
+    for (int x = 0; x < 2 * LP_SCREEN_W; x++) {
+        px(c, x, 2 + surface[(x + (int)(clock / 3)) & 7], 1);
+        px(c, x, 127, 1); /* sand and gravel */
+        px(c, x, 126, (x * 5 + x / 7) % 3 == 0);
+        px(c, x, 125, (x * 11) % 13 == 0);
+    }
+
+    for (unsigned i = 0; i < sizeof(weeds) / sizeof(weeds[0]); i++) {
+        int root = weeds[i][0], h = weeds[i][1];
+        for (int k = 0; k < h; k++) {
+            int x = root + circ_x((int)(clock / 4) - k / 6 + (int)i * 3, 4) * k / h;
+            px(c, x, 125 - k, 1);
+            if (k < h / 2) {
+                px(c, x + 1, 125 - k, 1);
+            }
+            if (k % 7 == 4) { /* leaves, left and right in turn */
+                int side = (k % 14 == 4) ? -1 : 1;
+                for (int q = 1; q <= 3; q++) {
+                    px(c, x + side * q, 125 - k - q + (q == 3), 1);
+                    px(c, x + side * q, 125 - k - q + 1 + (q == 3), 1);
+                }
+            }
+        }
+    }
+
+    for (unsigned i = 0; i < sizeof(bubbles) / sizeof(bubbles[0]); i++) {
+        int y = 120 - (int)((clock * (2 + (i & 1)) / 4 + bubbles[i][1]) % 110);
+        int x = bubbles[i][0] + ((y >> 3) & 1);
+        if (i & 1) {
+            ring(c, x, y, 1, 1, 1);
+        } else {
+            px(c, x, y, 1);
+        }
+    }
+    stamp(c, &pebble, 18, 121);
+    stamp(c, &pebble, 44, 122);
+    stamp(c, &pebble, 51, 121);
+}
+
+/* a broad leaf to sleep on */
+static void leaf_bed(struct canvas *c, int x, int y) {
+    static const uint8_t half[27] = {0, 1, 2, 3, 3, 4, 4, 4, 5, 5, 5, 5, 5, 5,
+                                     5, 5, 4, 4, 4, 3, 3, 3, 2, 2, 1, 1, 0};
+    for (int i = 0; i < 27; i++) {
+        int q = x - 13 + i;
+        for (int r = -half[i] + 1; r < half[i]; r++) {
+            px(c, q, y + r, 0);
+        }
+        px(c, q, y - half[i], 1);
+        px(c, q, y + half[i], 1);
+        px(c, q, y, i % 2 == 0 || i < 14); /* midrib */
+        if (i % 5 == 3) {                  /* veins */
+            for (int k = 1; k < half[i]; k++) {
+                px(c, q + k, y - k, 1);
+                px(c, q + k, y + k, 1);
+            }
+        }
+    }
+    for (int k = 0; y + k < 126; k++) { /* its stalk */
+        px(c, x - 14 + ((k / 5) & 1), y + k, 1);
+    }
+}
+
 /* Draws one pet with whatever it holds or plays with. s is adjusted to where it
  * really ends up on screen. */
 static void draw_pet(struct canvas *c, struct lp_pose *s, const struct lp_world *w,
@@ -1503,11 +1768,23 @@ static void draw_pet(struct canvas *c, struct lp_pose *s, const struct lp_world 
     uint32_t clock = fx->clock + (uint32_t)slot * 13; /* nobody blinks in unison */
     bool in_toy = s->action == LP_SPECIAL;
 
-    /* how high the fish floats and the bird flies, on its own clock */
+    if (s->species == LP_BETTA) { /* swims: no floor, no shadow, no toy */
+        draw_betta(c, s, clock);
+        if (s->action == LP_TAP) {
+            bongo_keyboard(c, s, w->paws, s->x, s->y - 1);
+        }
+        if (s->action == LP_EAT) {
+            draw_food(c, s);
+        }
+        if (s->action == LP_PETTED) {
+            draw_hand(c, s, fx->clock);
+        }
+        return;
+    }
+
+    /* how high the bird flies, on its own clock */
     int hover = 0;
-    if (s->species == LP_BETTA && s->action != LP_SLEEP && s->action != LP_TAP) {
-        hover = 5 + (int)((clock / 7) & 1);
-    } else if (s->species == LP_PARROT && (s->action == LP_WALK || s->action == LP_RUN)) {
+    if (s->species == LP_PARROT && (s->action == LP_WALK || s->action == LP_RUN)) {
         hover = 8 + (int)((clock & 2) / 2);
     }
 
@@ -1614,12 +1891,6 @@ static void draw_pet(struct canvas *c, struct lp_pose *s, const struct lp_world 
             x = tx + (int)((s->t / 6) & 1);
             mirror = false;
             break;
-        case LP_BETTA: {
-            int k = s->t % 30;
-            x = tx + (k < 15 ? k / 3 - 2 : 2 - (k - 15) / 3);
-            y = ty - 3 - (int)((s->t / 5) & 1);
-            break;
-        }
         default:
             break;
         }
@@ -1668,7 +1939,15 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
         fb[i] = 0;
     }
 
-    scenery(c, clock);
+    bool wet = false; /* the betta's aquarium? */
+    for (int i = 0; i < LP_MAX_PETS; i++) {
+        wet |= ((w->present >> i) & 1) && scene->pet[i].species == LP_BETTA;
+    }
+    if (wet) {
+        water(c, clock);
+    } else {
+        scenery(c, clock);
+    }
     for (unsigned i = 0; i < sizeof(fx->prints) / sizeof(fx->prints[0]); i++) {
         if (fx->prints[i].ttl > 9 || (fx->prints[i].ttl & 1)) {
             px(c, fx->prints[i].x, fx->prints[i].y, 1);
@@ -1687,12 +1966,16 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
             pose[i].species = LP_CAT;
         }
         toy_spot(i, side, linked, &tx[i], &ty[i]);
-        toy[i] = here[i] && (i < toys_on_show(linked) || pose[i].action == LP_SPECIAL);
+        toy[i] = !wet && here[i] && (i < toys_on_show(linked) || pose[i].action == LP_SPECIAL);
 
         int bx, by;
         bed_spot(i, side, linked, &bx, &by);
         if (i == 0 || (here[i] && pose[i].action == LP_SLEEP)) {
-            stamp(c, &bed, bx - 11, by - 4);
+            if (wet) {
+                leaf_bed(c, bx, by);
+            } else {
+                stamp(c, &bed, bx - 11, by - 4);
+            }
         }
     }
     for (int i = 0; i < LP_MAX_PETS; i++) {
@@ -1742,7 +2025,7 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
         if (draw[k].kind == D_TOY) {
             toy_front(c, &pose[i], clock, tx[i], ty[i], false);
         } else if (draw[k].kind == D_PROP) {
-            draw_prop(c, w, fly, clock);
+            draw_prop(c, w, fly, wet, clock);
         } else {
             draw_pet(c, &pose[i], w, fx, i, tx[i], ty[i]);
         }

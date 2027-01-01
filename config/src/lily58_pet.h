@@ -213,10 +213,14 @@ struct lp_game {
     bool typed_before;
 
     /* two pets playing together */
-    uint8_t game, game_a, game_b, game_step;
+    uint8_t game, game_step;
+    uint8_t players, player[LP_MAX_PETS]; /* who takes part, in turn order */
     uint16_t game_t, game_cool;
 
     bool nap, status;
+
+    /* who was here before the fish got its aquarium */
+    uint8_t before[LP_MAX_PETS], before_n;
 
     /* keyboard status, to notice changes */
     bool was_charging, was_host, was_usb, was_low;

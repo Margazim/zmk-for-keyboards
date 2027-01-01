@@ -19,7 +19,7 @@ Alle Tasten liegen auf **Adjust** (Lower und Raise gemeinsam halten). Genannt is
 
 ### Tiere auswählen
 
-Ein Druck holt das Tier dazu, ein zweiter schickt es wieder heim. Beim vierten Tier geht das, das am längsten da ist; das letzte bleibt immer. Die Auswahl bleibt auch nach dem Ausschalten erhalten.
+Ein Druck holt das Tier dazu, ein zweiter schickt es wieder heim. Der **Betta lebt allein**: Er verwandelt die Wiese in Wasser und die anderen gehen solange heim; ein zweiter Druck holt sie zurück. Beim vierten Tier geht das, das am längsten da ist; das letzte bleibt immer. Die Auswahl bleibt auch nach dem Ausschalten erhalten.
 
 | Taste | Tier | Spielzeug |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Ein Druck holt das Tier dazu, ein zweiter schickt es wieder heim. Beim vierten T
 | , | Pinguin | Eisscholle |
 | . | Axolotl | Teich |
 | / | Papagei | Sitzstange mit Glöckchen |
-| rechte Shift | Betta-Fisch | Goldfischglas |
+| rechte Shift | Betta-Fisch | eigene Wasserlandschaft |
 
 ### Mit ihnen spielen
 
@@ -42,8 +42,8 @@ Ein Druck holt das Tier dazu, ein zweiter schickt es wieder heim. Beim vierten T
 | --- | --- |
 | 6 | Füttern: jedes Tier bekommt sein Futter |
 | 7 | Streicheln: eine Hand krault die Tiere nacheinander |
-| 9 | Ball werfen |
-| 0 | Spielen anstoßen (begrüßen, fangen, bockspringen, Ball passen, tanzen) |
+| 9 | Ball: sind mehrere da, spielen sie ihn sich zu |
+| 0 | Spielen anstoßen (Ball passen, Polonaise, kuscheln, begrüßen, fangen, bockspringen, tanzen) |
 | U I O und 8 | Laserpunkt steuern (U links, I runter, O rechts, 8 hoch; gedrückt halten) |
 | Z | Rufen: alle kommen nach vorne |
 | P | Party |
