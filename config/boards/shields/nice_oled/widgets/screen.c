@@ -775,6 +775,8 @@ static void draw_canvas(lv_obj_t *widget, lv_color_t cbuf[], const struct status
         .lines = status,
         .host_connected = state->selected_endpoint.transport == ZMK_TRANSPORT_USB ||
                           state->active_profile_connected,
+        .usb_output = state->selected_endpoint.transport == ZMK_TRANSPORT_USB,
+        .profile = (uint8_t)state->active_profile_index,
         .charging = charging,
         .battery = battery,
     };

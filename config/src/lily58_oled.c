@@ -2,15 +2,17 @@
  * Copyright (c) 2026 Lily58 configuration contributors
  * SPDX-License-Identifier: MIT
  *
- * ZMK side of the Lily58 OLED pet. The pet itself lives in lily58_pet.c.
+ * ZMK side of the Lily58 OLED pets. The pets themselves live in lily58_pet.c.
  *
- * The central half simulates and streams a 63 bit scene to the peripheral,
- * which only draws it. Without a split link each half runs its own pet.
+ * The central half simulates and streams the scene to the peripheral as small
+ * packets (one per pet, one for the rest), which only draws it. Without a split
+ * link each half runs its own copy.
  */
 
 #include <string.h>
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
+#include <zephyr/settings/settings.h>
 #include <zephyr/sys/atomic.h>
 #include <zmk/behavior.h>
 #include <zmk/display.h>
@@ -32,12 +34,13 @@
 #define LILY58_SIDE 1
 #endif
 
-#define STATS_EVERY 20     /* ticks */
 #define KEEPALIVE_EVERY 10 /* ticks */
 #define RX_TIMEOUT_MS 2500
+#define ROSTER_SAVE_DELAY_MS 5000
 
 BUILD_ASSERT(CANVAS_WIDTH == LP_SCREEN_W && CANVAS_HEIGHT == LP_SCREEN_H,
-             "the pet is drawn for a portrait 32x128 OLED");
+             "the pets are drawn for a portrait 32x128 OLED");
+BUILD_ASSERT(LP_CMD_COUNT <= 32, "commands are collected in one bit mask");
 
 static struct lp_game game;
 static struct lp_scene scene;
@@ -48,30 +51,33 @@ static uint8_t pixels[LP_FB_SIZE];
 static lv_color_t text_buffer[CANVAS_WIDTH * CANVAS_HEIGHT];
 static lv_obj_t *text_canvas;
 static lv_timer_t *tick_timer;
-static struct k_work render_work;
 static bool ready;
 
-static bool linked = true;
-static bool host_connected, charging;
-static uint8_t battery;
+static bool linked = LILY58_IS_CENTRAL;
+static bool host_connected, usb_output, charging;
+static uint8_t profile, battery;
 static uint32_t ticks;
 
-static atomic_t current_mode = ATOMIC_INIT(LILY58_OLED_MODE_CAT);
-static atomic_t selected_pet = ATOMIC_INIT(LILY58_OLED_MODE_CAT);
 static atomic_t keys_left = ATOMIC_INIT(0);
 static atomic_t keys_right = ATOMIC_INIT(0);
+static atomic_t typed = ATOMIC_INIT(0);
 static atomic_t enters = ATOMIC_INIT(0);
 static atomic_t backspaces = ATOMIC_INIT(0);
+static atomic_t commands = ATOMIC_INIT(0); /* one bit per lp_command */
+static atomic_t steer = ATOMIC_INIT(0);    /* laser keys held down */
 
 #if !LILY58_IS_CENTRAL
 static struct k_spinlock rx_lock;
-static uint32_t rx_first, rx_second, rx_at;
-static bool rx_valid;
-static atomic_t rx_energy = ATOMIC_INIT(78);
-static atomic_t rx_mood = ATOMIC_INIT(72);
+static struct {
+    uint32_t first, second, at;
+    bool valid;
+} rx[LP_PACKET_KINDS];
 #endif
 
-static const char *const pet_names[] = {"CAT", "CAPY", "FROG", "HAM", "BAN", "TAMA"};
+static const char *const pet_names[LP_SPECIES_COUNT] = {
+    "CAT", "CAPY", "FROG", "HAM", "BAN", "TAMA", "DOG", "BUN", "PING", "AXO", "ARA", "FISH"};
+/* a species without a name here would print garbage on the status screen */
+BUILD_ASSERT(LP_SPECIES_COUNT == 12, "name every species");
 
 /* ---------- input ---------- */
 
@@ -88,8 +94,10 @@ static int pet_key_listener(const zmk_event_t *eh) {
     }
 
 #if LILY58_IS_CENTRAL
+    /* only keys that send something count as typing: layer and pet keys do not */
     const struct zmk_keycode_state_changed *key = as_zmk_keycode_state_changed(eh);
     if (key != NULL && key->state && key->usage_page == 0x07) { /* HID keyboard page */
+        atomic_inc(&typed);
         if (key->keycode == 0x28) { /* Enter */
             atomic_inc(&enters);
         } else if (key->keycode == 0x2A) { /* Backspace */
@@ -111,18 +119,83 @@ static uint8_t take(atomic_t *counter) {
     return (uint8_t)MIN(n, 15);
 }
 
+/* ---------- remembering the pets ---------- */
+
+#if LILY58_IS_CENTRAL && IS_ENABLED(CONFIG_SETTINGS)
+static uint8_t kept[LP_MAX_PETS]; /* what is (about to be) in flash */
+static int kept_count;
+static atomic_t loaded = ATOMIC_INIT(0);
+static struct k_work_delayable save_work;
+
+static int roster_load(const char *name, size_t len, settings_read_cb read_cb, void *cb_arg) {
+    if (strcmp(name, "pets") != 0 || len == 0 || len > sizeof(kept)) {
+        return -ENOENT;
+    }
+    ssize_t n = read_cb(cb_arg, kept, len);
+    if (n > 0) {
+        kept_count = (int)n;
+        atomic_set(&loaded, 1);
+    }
+    return 0;
+}
+
+SETTINGS_STATIC_HANDLER_DEFINE(lily58_pet, "lily58pet", NULL, roster_load, NULL, NULL);
+
+static void roster_save(struct k_work *work) {
+    ARG_UNUSED(work);
+    (void)settings_save_one("lily58pet/pets", kept, kept_count);
+}
+
+static void roster_init(void) {
+    k_work_init_delayable(&save_work, roster_save);
+    if (!atomic_get(&loaded)) {
+        kept_count = lp_game_roster(&game, kept);
+    }
+}
+
+static void roster_sync(void) {
+    if (atomic_set(&loaded, 0)) { /* the choice from last time */
+        lp_game_restore(&game, kept, kept_count);
+        return;
+    }
+    uint8_t now[LP_MAX_PETS];
+    int count = lp_game_roster(&game, now);
+    if (count != kept_count || memcmp(now, kept, count) != 0) {
+        memcpy(kept, now, count);
+        kept_count = count;
+        k_work_reschedule(&save_work, K_MSEC(ROSTER_SAVE_DELAY_MS));
+    }
+}
+#else
+static void roster_init(void) {}
+static void roster_sync(void) {}
+#endif
+
+/* ---------- simulation ---------- */
+
 static void step_game(void) {
+    uint8_t left = take(&keys_left), right = take(&keys_right);
     struct lp_input input = {
-        .keys_left = take(&keys_left),
-        .keys_right = take(&keys_right),
+        .keys_left = left,
+        .keys_right = right,
+        .typed = LILY58_IS_CENTRAL ? take(&typed) : right,
         .enters = take(&enters),
         .backspaces = take(&backspaces),
+        .steer = (uint8_t)atomic_get(&steer),
         .linked = LILY58_IS_CENTRAL && linked,
         .host_connected = LILY58_IS_CENTRAL ? host_connected : true,
+        .usb_output = usb_output,
         .charging = charging,
+        .profile = profile,
         .battery = battery,
     };
-    lp_game_set_species(&game, (uint8_t)atomic_get(&selected_pet));
+
+    uint32_t todo = (uint32_t)atomic_set(&commands, 0);
+    for (uint8_t command = 0; command < LP_CMD_COUNT; command++) {
+        if (todo & BIT(command)) {
+            lp_game_command(&game, command);
+        }
+    }
     lp_game_step(&game, &input);
     scene = game.scene;
 }
@@ -157,59 +230,91 @@ static bool peripheral_present(void) {
 #endif
 }
 
+/* Send what changed, and everything now and then in case a packet got lost. */
 static void send_scene(void) {
-    static uint32_t last_first, last_second, last_sent;
-    uint32_t first, second;
+    static struct {
+        uint32_t first, second, at;
+    } sent[LP_PACKET_KINDS];
 
     if (!linked || !IS_ENABLED(CONFIG_ZMK_SPLIT)) {
         return;
     }
-    lp_scene_pack(&game.scene, &first, &second);
-    if (first != last_first || second != last_second || ticks - last_sent >= KEEPALIVE_EVERY) {
-        send_packet(first, second);
-        last_first = first;
-        last_second = second;
-        last_sent = ticks;
-    }
-    if (ticks % STATS_EVERY == 0) {
-        send_packet(LP_PACKET_STATS | game.energy | ((uint32_t)game.mood << 8), 0);
+    /* pets first, then the world that says which of them are there */
+    for (int kind = 0; kind < LP_PACKET_KINDS; kind++) {
+        if (kind != LP_PACKET_WORLD && !(game.scene.world.present & BIT(kind))) {
+            continue;
+        }
+        uint32_t first, second;
+        lp_scene_pack(&game.scene, kind, &first, &second);
+        if (first != sent[kind].first || second != sent[kind].second ||
+            ticks - sent[kind].at >= KEEPALIVE_EVERY) {
+            send_packet(first, second);
+            sent[kind].first = first;
+            sent[kind].second = second;
+            sent[kind].at = ticks;
+        }
     }
 }
 
 static void tick(void) {
-    bool present = peripheral_present();
-    if (present && !linked) { /* a reconnected half missed the screen mode */
-        send_packet((uint32_t)atomic_get(&current_mode), 0);
-    }
-    linked = present;
+    linked = peripheral_present();
+    roster_sync();
     step_game();
     send_scene();
 }
 #else
+/* the right half carries on by itself with the same animals */
+static void go_solo(void) {
+    uint8_t species[LP_MAX_PETS];
+    int count = 0;
+    for (int i = 0; i < LP_MAX_PETS; i++) {
+        if (scene.world.present & BIT(i)) {
+            species[count++] = scene.pet[i].species;
+        }
+    }
+    lp_game_restore(&game, species, count);
+    lp_game_event(&game, LP_EV_SPLIT_LOST);
+}
+
 static void tick(void) {
-    bool fresh = false;
+    uint32_t first[LP_PACKET_KINDS], second[LP_PACKET_KINDS];
+    bool valid[LP_PACKET_KINDS];
     k_spinlock_key_t key = k_spin_lock(&rx_lock);
-    uint32_t first = rx_first, second = rx_second;
-    fresh = rx_valid && (k_uptime_get_32() - rx_at) < RX_TIMEOUT_MS;
+    uint32_t now = k_uptime_get_32();
+    for (int kind = 0; kind < LP_PACKET_KINDS; kind++) {
+        first[kind] = rx[kind].first;
+        second[kind] = rx[kind].second;
+        valid[kind] = rx[kind].valid && now - rx[kind].at < RX_TIMEOUT_MS;
+    }
     k_spin_unlock(&rx_lock, key);
 
-    if (fresh) {
-        lp_scene_unpack(&scene, first, second);
+    if (valid[LP_PACKET_WORLD]) {
+        for (int kind = 0; kind < LP_PACKET_KINDS; kind++) {
+            if (valid[kind]) {
+                lp_scene_unpack(&scene, first[kind], second[kind]);
+            }
+        }
         linked = true;
-        game.energy = (uint8_t)atomic_get(&rx_energy);
-        game.mood = (uint8_t)atomic_get(&rx_mood);
         /* drop local key presses, the central already reacts to them */
         (void)take(&keys_left);
         (void)take(&keys_right);
     } else {
-        linked = false;
+        if (linked) {
+            linked = false;
+            go_solo();
+        }
         step_game();
     }
 }
 #endif
 
-static bool status_screen_selected(void) {
-    return atomic_get(&current_mode) == LILY58_OLED_MODE_CONFIG;
+static bool all_asleep(void) {
+    for (int i = 0; i < LP_MAX_PETS; i++) {
+        if ((scene.world.present & BIT(i)) && scene.pet[i].action != LP_SLEEP) {
+            return false;
+        }
+    }
+    return true;
 }
 
 static void tick_handler(lv_timer_t *timer) {
@@ -219,7 +324,7 @@ static void tick_handler(lv_timer_t *timer) {
     lp_fx_step(&fx, &scene);
 
     /* sleeping and reading the status page need far fewer frames */
-    bool calm = scene.action == LP_SLEEP || status_screen_selected();
+    bool calm = scene.world.status || all_asleep();
     if (!calm || ticks % 4 == 0) {
         lily58_oled_refresh_screen();
     }
@@ -251,13 +356,16 @@ static void draw_status(const char *const *lines) {
         lv_canvas_draw_text(text_canvas, 0, 16 + i * 11, CANVAS_WIDTH, &text, lines[i]);
     }
     lv_canvas_draw_rect(text_canvas, 1, 61, 30, 1, &line);
-    lv_canvas_draw_text(text_canvas, 0, 65, CANVAS_WIDTH, &text, "PET");
-    lv_canvas_draw_text(text_canvas, 0, 76, CANVAS_WIDTH, &text,
-                        pet_names[MIN(atomic_get(&selected_pet), LP_SPECIES_COUNT - 1)]);
-    lv_canvas_draw_text(text_canvas, 0, 88, CANVAS_WIDTH, &text, "MOOD");
-    draw_bar(99, game.mood);
-    lv_canvas_draw_text(text_canvas, 0, 108, CANVAS_WIDTH, &text, "ENRG");
-    draw_bar(119, game.energy);
+    for (int i = 0, row = 0; i < LP_MAX_PETS; i++) {
+        if (scene.world.present & BIT(i)) {
+            lv_canvas_draw_text(text_canvas, 0, 64 + 9 * row++, CANVAS_WIDTH, &text,
+                                pet_names[MIN(scene.pet[i].species, LP_SPECIES_COUNT - 1)]);
+        }
+    }
+    lv_canvas_draw_text(text_canvas, 0, 91, CANVAS_WIDTH, &text, "MOOD");
+    draw_bar(101, scene.world.mood);
+    lv_canvas_draw_text(text_canvas, 0, 109, CANVAS_WIDTH, &text, "ENRG");
+    draw_bar(119, scene.world.energy);
 }
 
 /* Rotate the portrait picture into the landscape display buffer. */
@@ -291,61 +399,50 @@ void lily58_oled_draw(lv_obj_t *canvas, lv_color_t buffer[], const struct lily58
     }
 
     host_connected = view->host_connected;
+    usb_output = view->usb_output;
+    profile = view->profile;
     charging = view->charging;
     battery = view->battery;
 
-    if (status_screen_selected()) {
+    if (scene.world.status) {
         draw_status(view->lines);
         present(canvas, buffer, true);
     } else {
-        lp_render(pixels, &scene, &fx, central_side ? 0 : 1, linked,
-                  battery > 0 && battery < 20);
+        lp_render(pixels, &scene, &fx, central_side ? 0 : 1, linked);
         present(canvas, buffer, false);
     }
 }
 
-static void queue_render(void) {
-    if (ready && zmk_display_is_initialized()) {
-        k_work_submit_to_queue(zmk_display_work_q(), &render_work);
-    }
-}
-
 void lily58_oled_action(uint32_t param1, uint32_t param2) {
-    if (param1 & LP_PACKET_SCENE) {
+    if (param1 & LP_PACKET_MARK) {
 #if !LILY58_IS_CENTRAL
+        int kind = (param1 >> 29) & 3u;
         k_spinlock_key_t key = k_spin_lock(&rx_lock);
-        rx_first = param1;
-        rx_second = param2;
-        rx_at = k_uptime_get_32();
-        rx_valid = true;
+        rx[kind].first = param1;
+        rx[kind].second = param2;
+        rx[kind].at = k_uptime_get_32();
+        rx[kind].valid = true;
         k_spin_unlock(&rx_lock, key);
 #else
         ARG_UNUSED(param2);
 #endif
         return; /* drawn on the next tick */
     }
-    if (param1 & LP_PACKET_STATS) {
-#if !LILY58_IS_CENTRAL
-        atomic_set(&rx_energy, param1 & 0x7Fu);
-        atomic_set(&rx_mood, (param1 >> 8) & 0x7Fu);
-#endif
-        return;
-    }
-    if (param1 <= LILY58_OLED_MODE_CONFIG) {
-        atomic_set(&current_mode, param1);
-        if (param1 < LILY58_OLED_MODE_CONFIG) {
-            atomic_set(&selected_pet, param1);
+    if (param1 < LP_CMD_COUNT) { /* carried out on the next tick */
+        atomic_or(&commands, BIT(param1));
+        if (param1 >= LP_CMD_UP && param1 <= LP_CMD_RIGHT) {
+            atomic_or(&steer, BIT(param1 - LP_CMD_UP));
         }
-        queue_render();
+    }
+}
+
+void lily58_oled_release(uint32_t param1) {
+    if (param1 >= LP_CMD_UP && param1 <= LP_CMD_RIGHT) {
+        atomic_and(&steer, ~BIT(param1 - LP_CMD_UP));
     }
 }
 
 /* ---------- plumbing ---------- */
-
-static void render_work_handler(struct k_work *work) {
-    ARG_UNUSED(work);
-    lily58_oled_refresh_screen();
-}
 
 void lily58_oled_init(lv_obj_t *parent) {
     if (ready) {
@@ -357,9 +454,8 @@ void lily58_oled_init(lv_obj_t *parent) {
                          LV_IMG_CF_TRUE_COLOR);
     lv_obj_add_flag(text_canvas, LV_OBJ_FLAG_HIDDEN);
 
-    k_work_init(&render_work, render_work_handler);
-
     lp_game_init(&game, k_cycle_get_32() | 1u, LILY58_SIDE, LILY58_IS_CENTRAL);
+    roster_init();
     scene = game.scene;
 
     tick_timer = lv_timer_create(tick_handler, LP_TICK_MS, NULL);

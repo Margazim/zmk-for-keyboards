@@ -152,10 +152,10 @@
     <div class="card">
       <div class="preview-head">
         <div>
-          <h2>OLED-Haustier &middot; 32 &times; 128 Pixel</h2>
-          <p class="hint">Beide Hochkant-Displays zeigen zusammen eine kleine Wiese, schr&auml;g von oben gesehen. Das Tier l&auml;uft darauf frei in alle Richtungen.</p>
+          <h2>OLED-Haustiere &middot; 32 &times; 128 Pixel</h2>
+          <p class="hint">Beide Hochkant-Displays zeigen zusammen eine kleine Wiese, schr&auml;g von oben gesehen. Bis zu drei Tiere laufen darauf frei herum und spielen miteinander.</p>
         </div>
-        <div class="mode-tabs" id="mode-tabs" role="group" aria-label="OLED-Modus w&auml;hlen"></div>
+        <div class="mode-tabs" id="mode-tabs" role="group" aria-label="Tiere an- und abw&auml;hlen"></div>
       </div>
       <div class="oleds">
         <section class="oled-card">
@@ -169,19 +169,21 @@
           <div class="sim-state"><strong id="right-caption">&hellip;</strong></div>
         </section>
       </div>
+      <div class="actions" id="pet-actions" role="group" aria-label="Mit den Tieren spielen"></div>
       <div class="actions">
         <button class="action primary" id="type-step" type="button">Tastendruck simulieren</button>
         <button class="action" id="reset-step" type="button">Neu starten</button>
       </div>
       <div class="sim-options" aria-label="Simulationszustand">
-        <label><input id="host-online" type="checkbox" checked> Host verbunden</label>
+        <label><input id="host-online" type="checkbox" checked> Bluetooth verbunden</label>
+        <label>Profil <select id="profile"><option value="0">1</option><option value="1">2</option><option value="2">3</option><option value="3">4</option><option value="4">5</option></select></label>
+        <label><input id="charging" type="checkbox"> USB-Kabel</label>
         <label><input id="split-online" type="checkbox" checked> Split-Link aktiv</label>
-        <label><input id="charging" type="checkbox"> USB-Laden</label>
         <label><input id="auto-type" type="checkbox"> Dauertippen</label>
         <label for="battery-level">Akku <input id="battery-level" type="range" min="0" max="100" value="78"><output id="battery-value">78%</output></label>
       </div>
       <p class="pet-bars" id="pet-stats" aria-live="polite">&hellip;</p>
-      <p class="small">Die Vorschau f&uuml;hrt denselben Code wie die Firmware aus (src/lily58_pet.c als WebAssembly). Du kannst auf deiner Tastatur tippen: Tasten der linken und rechten Hand bewegen die jeweilige Pfote. Nach einer Minute ohne Eingabe geht das Tier schlafen. Der Config-Bildschirm ist nur angen&auml;hert.</p>
+      <p class="small">Die Vorschau f&uuml;hrt denselben Code wie die Firmware aus (src/lily58_pet*.c als WebAssembly). Du kannst auf deiner Tastatur tippen: Wenn du anf&auml;ngst, tippt ein Tier 30 Sekunden mit und spielt dann wieder; erst nach 30 Sekunden Pause macht es erneut mit. Die Pfeiltasten (oder die Pfeil-Kn&ouml;pfe, gehalten) lenken den Laserpunkt. Nach 5 Minuten ohne Eingabe gehen alle schlafen. Der Status-Bildschirm ist nur angen&auml;hert.</p>
     </div>
   </section>
 </main>
@@ -252,13 +254,13 @@ const layers = [
       [["BT CLR"],["BT 0"],["BT 1"],["BT 2"],["BT 3"],["BT 4"]],
       [["—","trans"],["Bright +"],["Saturation +"],["Hue +"],["Effect +"],["Speed +"]],
       [["—","trans"],["Bright −"],["Saturation −"],["Hue −"],["—","trans"],["Speed −"]],
-      [["—","trans"],["—","trans"],["—","trans"],["—","trans"],["—","trans"],["—","trans"]]
+      [["—","trans"],["—","trans"],["—","trans"],["—","trans"],["—","trans"],["Status","OLED"]]
     ],
     right: [
-      [["—","trans"],["—","trans"],["—","trans"],["—","trans"],["—","trans"],["Power","K_PWR"]],
-      [["—","trans"],["—","trans"],["—","trans"],["—","trans"],["—","trans"],["—","trans"]],
-      [["Katze","OLED 1"],["Capy","OLED 2"],["Frosch","OLED 3"],["Hamster","OLED 4"],["Banane","OLED 5"],["Tama","OLED 6"]],
-      [["Config","OLED 7"],["—","trans"],["—","trans"],["—","trans"],["—","trans"],["—","trans"]]
+      [["Füttern","OLED"],["Streicheln","OLED"],["Laser ↑","OLED"],["Ball","OLED"],["Spielen","OLED"],["Power","K_PWR"]],
+      [["Rufen","OLED"],["Laser ←","OLED"],["Laser ↓","OLED"],["Laser →","OLED"],["Party","OLED"],["Schlafen","OLED"]],
+      [["Katze","OLED Tier"],["Capy","OLED Tier"],["Frosch","OLED Tier"],["Hamster","OLED Tier"],["Banane","OLED Tier"],["Tama","OLED Tier"]],
+      [["Hund","OLED Tier"],["Hase","OLED Tier"],["Pinguin","OLED Tier"],["Axolotl","OLED Tier"],["Papagei","OLED Tier"],["Betta","OLED Tier"]]
     ],
     center: [["RGB","An/Aus"],["—","trans"]],
     leftThumbs: [["—","trans"],["—","trans"],["—","trans"],["—","trans"]],

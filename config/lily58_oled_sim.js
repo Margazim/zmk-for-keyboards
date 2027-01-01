@@ -1,14 +1,22 @@
-/* OLED preview of the Lily58 pet. The pet is the firmware's own code
- * (src/lily58_pet.c) compiled to WebAssembly; this file is only the user
+/* OLED preview of the Lily58 pets. The pets are the firmware's own code
+ * (src/lily58_pet*.c) compiled to WebAssembly; this file is only the user
  * interface. Rebuild the module with: python config/build_oled_sim.py */
 "use strict";
 
 const TICK_MS = 100;
-const modeNames = ["KATZE", "CAPY", "FROSCH", "HAMSTER", "BANANE", "TAMA", "CONFIG"];
-const petLabels = ["CAT", "CAPY", "FROG", "HAM", "BAN", "TAMA"];
-const petNames = ["Katze", "Capy", "Frosch", "Hamster", "Banane", "Tama"];
-const actionNames = ["schaut sich um", "läuft", "rennt", "sitzt", "putzt sich", "schläft", "wacht auf",
-  "gähnt", "springt", "freut sich", "frisst", "spielt", "tanzt", "tippt mit", "stupst", "lauert"];
+const petNames = ["Katze", "Capy", "Frosch", "Hamster", "Banane", "Tama", "Hund", "Hase", "Pinguin", "Axolotl",
+  "Papagei", "Betta"];
+const petLabels = ["CAT", "CAPY", "FROG", "HAM", "BAN", "TAMA", "DOG", "BUN", "PING", "AXO", "ARA", "FISH"];
+/* the parameters of &oled_action, see enum lp_command */
+const petCommands = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 22, 23];
+const STATUS = 6;
+const playCommands = [["Füttern", 11], ["Streicheln", 12], ["Ball", 13], ["Spielen", 14], ["Rufen", 15],
+  ["Party", 16], ["Schlafen/Wecken", 17], ["Status", STATUS]];
+const laserCommands = [["◀", 20], ["▲", 18], ["▼", 19], ["▶", 21]];
+const laserKeys = { ArrowUp: 18, ArrowDown: 19, ArrowLeft: 20, ArrowRight: 21 };
+const actionNames = ["schaut", "läuft", "rennt", "sitzt", "putzt sich", "schläft", "wacht auf", "gähnt",
+  "springt", "freut sich", "frisst", "spielt", "tanzt", "tippt mit", "stupst", "lauert", "genießt"];
+const SLEEPING = 5, TYPING = 13;
 const leftHand = new Set(["Escape", "Backquote", "Tab", "CapsLock", "ShiftLeft", "ControlLeft", "AltLeft",
   "MetaLeft", "Space", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "KeyQ", "KeyW", "KeyE", "KeyR",
   "KeyT", "KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyZ", "KeyX", "KeyC", "KeyV", "KeyB"]);
@@ -16,11 +24,11 @@ const FG = [233, 242, 238], BG = [5, 8, 11];
 
 const canvases = [document.getElementById("left-oled"), document.getElementById("right-oled")];
 const contexts = canvases.map(canvas => canvas.getContext("2d"));
-const ui = Object.fromEntries(["host-online", "split-online", "charging", "auto-type", "battery-level",
-  "battery-value", "pet-stats"].map(id => [id, document.getElementById(id)]));
+const ui = Object.fromEntries(["host-online", "profile", "split-online", "charging", "auto-type",
+  "battery-level", "battery-value", "pet-stats"].map(id => [id, document.getElementById(id)]));
 
 let pet = null; /* wasm exports */
-let mode = 0, species = 0, autoClock = 0, buttonSide = 0;
+let autoClock = 0, buttonSide = 0, steer = 0;
 const pressed = { left: 0, right: 0, enter: 0, back: 0 };
 
 function step() {
@@ -29,9 +37,11 @@ function step() {
     if (autoClock % 3 === 0) pressed.left++;
     if (autoClock % 4 === 0) pressed.right++;
   }
-  pet.sim_tick(species, Math.min(pressed.left, 15), Math.min(pressed.right, 15), Math.min(pressed.enter, 15),
-    Math.min(pressed.back, 15), Number(ui["split-online"].checked), Number(ui["host-online"].checked),
-    Number(ui.charging.checked), Number(ui["battery-level"].value));
+  const usb = ui.charging.checked;
+  const flags = (ui["split-online"].checked ? 1 : 0) | (usb || ui["host-online"].checked ? 2 : 0)
+    | (usb ? 4 | 8 : 0);
+  pet.sim_tick(Math.min(pressed.left, 15), Math.min(pressed.right, 15), Math.min(pressed.enter, 15),
+    Math.min(pressed.back, 15), steer, flags, Number(ui.profile.value), Number(ui["battery-level"].value));
   pressed.left = pressed.right = pressed.enter = pressed.back = 0;
 }
 
@@ -45,6 +55,11 @@ function drawFrame(side) {
   contexts[side].putImageData(image, 0, 0);
 }
 
+function petsOn(side) {
+  const present = pet.sim_present(side);
+  return [0, 1, 2].filter(slot => present & (1 << slot));
+}
+
 /* the status page is drawn by LVGL on the keyboard; this is an approximation */
 function drawConfig(side) {
   const ctx = contexts[side], battery = Number(ui["battery-level"].value);
@@ -56,8 +71,9 @@ function drawConfig(side) {
   };
   const level = battery ? String(battery).padStart(2, "0") : "--";
   const split = ui["split-online"].checked;
+  const output = ui.charging.checked ? "USB" : `BT${Number(ui.profile.value) + 1}${ui["host-online"].checked ? "+" : "-"}`;
   const lines = side === 0
-    ? [ui["host-online"].checked ? "USB" : "BT1-", ["BASE", "LOW", "UPR", "ADJ"][activeLayer], `L${level}`, `R${split ? level : "--"}`]
+    ? [output, ["BASE", "LOW", "UPR", "ADJ"][activeLayer], `L${level}`, `R${split ? level : "--"}`]
     : ["RGT", split ? "LINK" : "WAIT", `B${level}`, ui.charging.checked ? "CHRG" : "BATT"];
   ctx.fillStyle = `rgb(${BG})`;
   ctx.fillRect(0, 0, 32, 128);
@@ -68,55 +84,72 @@ function drawConfig(side) {
   ctx.fillRect(1, 12, 30, 1);
   lines.forEach((line, i) => text(line, 16 + i * 11));
   ctx.fillRect(1, 61, 30, 1);
-  text("PET", 65);
-  text(petLabels[species], 76);
-  text("MOOD", 88);
-  bar(99, pet.sim_mood());
-  text("ENRG", 108);
+  petsOn(side).forEach((slot, i) => text(petLabels[pet.sim_species(side, slot)], 64 + i * 9));
+  text("MOOD", 92);
+  bar(101, pet.sim_mood());
+  text("ENRG", 109);
   bar(119, pet.sim_energy());
 }
 
 function updateOleds() {
   if (!pet) return;
   for (const side of [0, 1]) {
-    if (mode === 6) drawConfig(side);
+    if (pet.sim_status(side)) drawConfig(side);
     else drawFrame(side);
-    const here = Math.floor(pet.sim_x(side) / 32) === side;
-    document.getElementById(side ? "right-caption" : "left-caption").textContent = mode === 6
-      ? "Status" : here ? `${petNames[species]} ${actionNames[pet.sim_action(side)]}` : "nebenan";
+    const here = petsOn(side).filter(slot => Math.floor(pet.sim_x(side, slot) / 32) === side)
+      .map(slot => `${petNames[pet.sim_species(side, slot)]} ${actionNames[pet.sim_action(side, slot)]}`);
+    document.getElementById(side ? "right-caption" : "left-caption").textContent =
+      pet.sim_status(side) ? "Status" : here.join(" · ") || "nebenan";
   }
+  const home = petsOn(0).map(slot => pet.sim_species(0, slot));
+  document.querySelectorAll(".mode").forEach(button =>
+    button.setAttribute("aria-pressed", String(home.includes(Number(button.dataset.species)))));
   ui["pet-stats"].textContent = `Stimmung ${pet.sim_mood()} · Energie ${pet.sim_energy()} · `
-    + (ui["split-online"].checked ? "eine gemeinsame Welt" : "Split-Link getrennt, jede Hälfte hat ihr eigenes Tier");
-  document.documentElement.dataset.oledMode = String(mode);
+    + (ui["split-online"].checked ? "eine gemeinsame Welt" : "Split-Link getrennt, jede Hälfte hat ihre eigene Welt");
 }
 
-function chooseMode(next) {
-  mode = next;
-  if (next < 6) species = next;
-  document.querySelectorAll(".mode").forEach(button =>
-    button.setAttribute("aria-pressed", String(Number(button.dataset.mode) === mode)));
+function command(value) {
+  pet.sim_command(value);
+  step();
   updateOleds();
 }
 
 function reset() {
   ui["host-online"].checked = ui["split-online"].checked = true;
   ui.charging.checked = ui["auto-type"].checked = false;
+  ui.profile.value = "0";
   ui["battery-level"].value = "78";
   ui["battery-value"].value = "78%";
+  steer = 0;
   pet.sim_init((Date.now() & 0x7fffffff) | 1);
-  chooseMode(0);
   step();
   updateOleds();
 }
 
-modeNames.forEach((name, index) => {
+function addButton(host, label, className) {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "mode";
-  button.dataset.mode = index;
-  button.textContent = name;
-  button.addEventListener("click", () => chooseMode(index));
-  document.getElementById("mode-tabs").append(button);
+  button.className = className;
+  button.textContent = label;
+  document.getElementById(host).append(button);
+  return button;
+}
+
+petNames.forEach((name, index) => {
+  const button = addButton("mode-tabs", name, "mode");
+  button.dataset.species = index;
+  button.addEventListener("click", () => command(petCommands[index]));
+});
+playCommands.forEach(([label, value]) => {
+  addButton("pet-actions", label, "action").addEventListener("click", () => command(value));
+});
+laserCommands.forEach(([label, value]) => {
+  const button = addButton("pet-actions", label, "action laser");
+  const bit = 1 << (value - 18);
+  button.setAttribute("aria-label", `Laserpointer ${label}`);
+  button.addEventListener("pointerdown", () => { steer |= bit; command(value); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(type =>
+    button.addEventListener(type, () => { steer &= ~bit; }));
 });
 
 document.getElementById("type-step").addEventListener("click", () => {
@@ -129,10 +162,20 @@ ui["battery-level"].addEventListener("input", () => {
 });
 document.addEventListener("keydown", event => {
   if (event.repeat || document.getElementById("oled-pane").hidden) return;
+  if (event.target.tagName === "SELECT" || event.target.type === "range") return;
+  if (event.code in laserKeys) {
+    event.preventDefault();
+    steer |= 1 << (laserKeys[event.code] - 18);
+    command(laserKeys[event.code]);
+    return;
+  }
   if (event.code === "Space" && event.target.tagName !== "BUTTON") event.preventDefault();
   if (event.key === "Enter") pressed.enter++;
   if (event.key === "Backspace") pressed.back++;
   pressed[leftHand.has(event.code) ? "left" : "right"]++;
+});
+document.addEventListener("keyup", event => {
+  if (event.code in laserKeys) steer &= ~(1 << (laserKeys[event.code] - 18));
 });
 
 /* ?selftest=1 sets data-selftest on <html>; used to check the page headlessly */
@@ -143,23 +186,37 @@ function selfTest() {
   });
   document.querySelector('[data-layer="0"]').click();
   const lit = side => new Uint8Array(pet.memory.buffer, pet.sim_frame(side), 32 * 128).reduce((a, v) => a + v, 0);
-  const seen = [false, false];
-  let slept = false, woke = false, frames = true;
-  for (let kind = 0; kind < 6; kind++) {
-    species = kind;
-    for (let t = 0; t < 1500; t++) {
+  const run = (ticks, each) => {
+    for (let t = 0; t < ticks; t++) {
       step();
-      seen[pet.sim_x(0) >= 32 ? 1 : 0] = true;
-      slept = slept || pet.sim_action(0) === 5;
-      frames = frames && lit(0) > 20 && lit(1) > 20;
+      each?.(t);
     }
+  };
+  const seen = [false, false];
+  let frames = true, games = 0, crowd = 0, mirrored = true;
+  for (const value of petCommands) {
+    pet.sim_command(value);
+    run(700, () => {
+      for (const slot of petsOn(0)) seen[pet.sim_x(0, slot) >= 32 ? 1 : 0] = true;
+      if (pet.sim_game()) games++;
+      frames = frames && lit(0) > 20 && lit(1) > 20;
+      mirrored = mirrored && pet.sim_present(0) === pet.sim_present(1);
+    });
+    crowd = Math.max(crowd, petsOn(0).length);
   }
-  pressed.left = 1;
-  step();
-  woke = pet.sim_action(0) !== 5;
-  const ok = counts.every(n => n === 58) && document.querySelectorAll(".mode").length === 7
-    && seen[0] && seen[1] && slept && woke && frames;
-  document.documentElement.dataset.selftest = ok ? "passed" : JSON.stringify({ counts, seen, slept, woke, frames });
+  run(3200);
+  const slept = petsOn(0).every(slot => pet.sim_action(0, slot) === SLEEPING);
+  ui["auto-type"].checked = true;
+  let early = 0, late = 0;
+  run(900, t => {
+    const typing = petsOn(0).some(slot => pet.sim_action(0, slot) === TYPING);
+    if (typing) t < 320 ? early++ : late++;
+  });
+  ui["auto-type"].checked = false;
+  const ok = counts.every(n => n === 58) && document.querySelectorAll(".mode").length === 12
+    && seen[0] && seen[1] && frames && mirrored && crowd === 3 && games > 100 && slept && early > 150 && late === 0;
+  document.documentElement.dataset.selftest = ok ? "passed"
+    : JSON.stringify({ counts, seen, frames, mirrored, crowd, games, slept, early, late });
   reset();
 }
 
@@ -170,10 +227,11 @@ if (query.has("layer")) document.querySelector(`.layer[data-layer="${Number(quer
 WebAssembly.instantiate(Uint8Array.from(atob(petWasm), c => c.charCodeAt(0))).then(({ instance }) => {
   pet = instance.exports;
   reset();
-  if (query.has("mode")) chooseMode(Number(query.get("mode")));
-  /* ?ticks=N fast-forwards, handy for screenshots */
+  /* ?cmd=7,8&ticks=N presses keys and fast-forwards, handy for screenshots */
+  (query.get("cmd") || "").split(",").filter(Boolean).forEach(value => pet.sim_command(Number(value)));
   for (let i = Number(query.get("ticks")) || 0; i > 0; i--) step();
   if (query.get("selftest") === "1") selfTest();
+  step();
   updateOleds();
   window.setInterval(() => {
     step();

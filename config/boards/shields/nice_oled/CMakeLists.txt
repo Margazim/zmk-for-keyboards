@@ -44,6 +44,7 @@ if(CONFIG_ZMK_DISPLAY AND CONFIG_NICE_OLED_WIDGET_STATUS)
     zephyr_library_sources(widgets/util.c)
     zephyr_library_sources(${CMAKE_CURRENT_LIST_DIR}/../../../src/lily58_oled.c)
     zephyr_library_sources(${CMAKE_CURRENT_LIST_DIR}/../../../src/lily58_pet.c)
+    zephyr_library_sources(${CMAKE_CURRENT_LIST_DIR}/../../../src/lily58_pet_render.c)
     zephyr_library_sources(${CMAKE_CURRENT_LIST_DIR}/../../../src/behavior_oled_action.c)
     zephyr_library_include_directories(${CMAKE_CURRENT_LIST_DIR}/../../../src)
 

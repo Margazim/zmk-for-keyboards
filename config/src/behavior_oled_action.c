@@ -8,7 +8,6 @@
 #include <zephyr/device.h>
 #include <drivers/behavior.h>
 #include <zmk/behavior.h>
-#include <zmk/split/central.h>
 
 #include "lily58_oled.h"
 
@@ -17,24 +16,15 @@
 static int on_oled_action_pressed(struct zmk_behavior_binding *binding,
                                   struct zmk_behavior_binding_event event) {
     ARG_UNUSED(event);
+    /* commands act on the central half, which owns the pets */
     lily58_oled_action(binding->param1, binding->param2);
-
-#if IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
-    if (binding->param1 <= LILY58_OLED_MODE_CONFIG) {
-        struct zmk_behavior_binding remote = *binding;
-        struct zmk_behavior_binding_event remote_event = event;
-        remote_event.source = 0;
-        zmk_split_central_invoke_behavior(0, &remote, remote_event, true);
-    }
-#endif
-
     return ZMK_BEHAVIOR_OPAQUE;
 }
 
 static int on_oled_action_released(struct zmk_behavior_binding *binding,
                                    struct zmk_behavior_binding_event event) {
-    ARG_UNUSED(binding);
     ARG_UNUSED(event);
+    lily58_oled_release(binding->param1);
     return ZMK_BEHAVIOR_OPAQUE;
 }
 

@@ -1,6 +1,33 @@
 #define ZMK_POINTING_DEFAULT_MOVE_VAL 2000
 #define ZMK_POINTING_DEFAULT_SCRL_VAL 200
 
+/* OLED pets (&oled_action): the numbers are enum lp_command in src/lily58_pet.h.
+ * A species key adds the animal (up to three at once) or sends it home. */
+#define PET_CAT 0
+#define PET_CAPY 1
+#define PET_FROG 2
+#define PET_HAM 3
+#define PET_BAN 4
+#define PET_TAMA 5
+#define PET_CFG 6 /* status screen on/off */
+#define PET_DOG 7
+#define PET_BUN 8
+#define PET_PING 9
+#define PET_AXO 10
+#define PET_FEED 11
+#define PET_PAT 12
+#define PET_BALL 13
+#define PET_PLAY 14
+#define PET_CALL 15
+#define PET_PARTY 16
+#define PET_SLEEP 17 /* to bed / wake up */
+#define LASER_UP 18  /* laser pointer, hold to steer */
+#define LASER_DN 19
+#define LASER_LT 20
+#define LASER_RT 21
+#define PET_PARROT 22
+#define PET_BETTA 23
+
 #include <behaviors.dtsi>
 #include <dt-bindings/zmk/bt.h>
 #include <dt-bindings/zmk/keys.h>
@@ -141,10 +168,10 @@
 
         adjust_layer: adjust {
             bindings = <
-&bt BT_CLR  &bt BT_SEL 0     &bt BT_SEL 1     &bt BT_SEL 2     &bt BT_SEL 3     &bt BT_SEL 4                                &trans  &trans  &trans  &trans  &trans  &kp K_PWR
-&trans      &rgb_ug RGB_BRI  &rgb_ug RGB_SAI  &rgb_ug RGB_HUI  &rgb_ug RGB_EFF  &rgb_ug RGB_SPI                             &trans  &trans  &trans  &trans  &trans  &trans
-&trans      &rgb_ug RGB_BRD  &rgb_ug RGB_SAD  &rgb_ug RGB_HUD  &trans           &rgb_ug RGB_SPD                             &oled_action 0 &oled_action 1 &oled_action 2 &oled_action 3 &oled_action 4 &oled_action 5
-&trans      &trans           &trans           &trans           &trans           &trans           &rgb_ug RGB_TOG    &trans  &oled_action 6 &trans  &trans  &trans  &trans  &trans
+&bt BT_CLR  &bt BT_SEL 0     &bt BT_SEL 1     &bt BT_SEL 2     &bt BT_SEL 3     &bt BT_SEL 4                                &oled_action PET_FEED &oled_action PET_PAT  &oled_action LASER_UP &oled_action PET_BALL &oled_action PET_PLAY  &kp K_PWR
+&trans      &rgb_ug RGB_BRI  &rgb_ug RGB_SAI  &rgb_ug RGB_HUI  &rgb_ug RGB_EFF  &rgb_ug RGB_SPI                             &oled_action PET_CALL &oled_action LASER_LT &oled_action LASER_DN &oled_action LASER_RT &oled_action PET_PARTY &oled_action PET_SLEEP
+&trans      &rgb_ug RGB_BRD  &rgb_ug RGB_SAD  &rgb_ug RGB_HUD  &trans           &rgb_ug RGB_SPD                             &oled_action PET_CAT  &oled_action PET_CAPY &oled_action PET_FROG &oled_action PET_HAM  &oled_action PET_BAN   &oled_action PET_TAMA
+&trans      &trans           &trans           &trans           &trans           &oled_action PET_CFG &rgb_ug RGB_TOG &trans &oled_action PET_DOG &oled_action PET_BUN &oled_action PET_PING &oled_action PET_AXO &oled_action PET_PARROT &oled_action PET_BETTA
                                               &trans           &trans           &trans           &trans             &trans  &trans  &trans  &trans
             >;
         };

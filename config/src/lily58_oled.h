@@ -5,7 +5,7 @@
  * OLED pet for the Lily58 split keyboard.
  *
  * The two portrait 32x128 OLEDs form one 64x128 meadow, seen slightly from
- * above, that the selected animal roams freely.
+ * above, that up to three animals roam and play in.
  */
 
 #pragma once
@@ -18,22 +18,12 @@
 extern "C" {
 #endif
 
-/* Screen modes: 0-5 select the pet species, 6 shows the status screen.
- * Keep in sync with the adjust-layer bindings in lily58.keymap. */
-enum lily58_oled_mode {
-    LILY58_OLED_MODE_CAT = 0,
-    LILY58_OLED_MODE_CAPYBARA,
-    LILY58_OLED_MODE_FROG,
-    LILY58_OLED_MODE_HAMSTER,
-    LILY58_OLED_MODE_BANANA,
-    LILY58_OLED_MODE_TAMAGOTCHI,
-    LILY58_OLED_MODE_CONFIG,
-};
-
 /* Snapshot of the surrounding status, filled by the nice_oled screen widgets. */
 struct lily58_oled_view {
     const char *const *lines; /* four short status lines (status screen only) */
     bool host_connected;     /* central: USB/BT host; peripheral: split link */
+    bool usb_output;         /* central: typing over USB */
+    uint8_t profile;         /* central: Bluetooth profile */
     bool charging;
     uint8_t battery;          /* percent, 0 = unknown */
 };
@@ -43,9 +33,10 @@ void lily58_oled_draw(lv_obj_t *canvas, lv_color_t buffer[], const struct lily58
                       bool central_side);
 void lily58_oled_refresh_screen(void);
 
-/* Behavior parameters: a screen mode, or a packet from the central half
- * (see LP_PACKET_SCENE / LP_PACKET_STATS in lily58_pet.h). */
+/* &oled_action: a command (enum lp_command in lily58_pet.h), or a scene packet
+ * from the central half (LP_PACKET_MARK). Release matters for the laser keys. */
 void lily58_oled_action(uint32_t param1, uint32_t param2);
+void lily58_oled_release(uint32_t param1);
 
 #ifdef __cplusplus
 }

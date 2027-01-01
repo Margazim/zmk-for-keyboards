@@ -6,6 +6,10 @@ config ZMK_KEYBOARD_NAME
 config ZMK_SPLIT_ROLE_CENTRAL
     default y
 
+# The OLED pets send up to four packets per tick; leave room for other behaviors.
+config ZMK_SPLIT_BLE_CENTRAL_SPLIT_RUN_QUEUE_SIZE
+    default 10
+
 endif
 
 if SHIELD_LILY58_LEFT || SHIELD_LILY58_RIGHT
