@@ -2,8 +2,8 @@
  * Copyright (c) 2026 Lily58 configuration contributors
  * SPDX-License-Identifier: MIT
  *
- * Sprites and the few drawing primitives of the Lily58 OLED pets. All
- * coordinates are world coordinates; the canvas is one of the two screens.
+ * Sprites and the few drawing primitives of the Lily58 OLED pets. The canvas is
+ * one of the two screens; its offset decides what the coordinates count from.
  */
 
 #pragma once
@@ -24,19 +24,13 @@ struct lp_sprite {
 
 struct canvas {
     uint8_t *fb;
-    int ox; /* world x of the left screen edge */
-    /* dissolving: with fade 1..15 only that share of the pixels is drawn, or
-     * the others if rest is set */
-    uint8_t fade;
-    bool rest;
+    int ox;   /* x of the left screen edge in the coordinates used for drawing */
+    int left; /* nothing is drawn left of this x */
 };
 
 static inline void px(struct canvas *c, int x, int y, int on) {
     int lx = x - c->ox;
-    if (lx < 0 || lx >= LP_SCREEN_W || y < 0 || y >= LP_SCREEN_H) {
-        return;
-    }
-    if (c->fade && ((((x * 7 + y * 13 + x * y / 3) & 15) < c->fade) == c->rest)) {
+    if (lx < 0 || lx >= LP_SCREEN_W || x < c->left || y < 0 || y >= LP_SCREEN_H) {
         return;
     }
     c->fb[y * LP_SCREEN_W + lx] = (uint8_t)on;
@@ -109,10 +103,10 @@ static inline int circ_y(int a, int r) { return COS16[(a + 12) & 15] * r / 64; }
 
 /* ---------- lily58_pet_scenery.c ---------- */
 
-void lp_draw_backdrop(struct canvas *c, const struct lp_scene *scene, const struct lp_fx *fx,
-                      bool wet);
-void lp_draw_weather(struct canvas *c, const struct lp_back *back, uint32_t clock, bool wet);
-void lp_draw_mark(struct canvas *c, const struct lp_back *back, uint32_t clock);
+void lp_draw_backdrop(struct canvas *c, const struct lp_scene *scene, uint32_t clock, bool wet);
+void lp_draw_weather(struct canvas *c, const struct lp_scene *scene, uint32_t clock, bool wet);
+/* x: counted from the window; fixed: the camera rests, keep it on one screen */
+void lp_draw_mark(struct canvas *c, uint8_t mark, int x, int y, bool fixed, uint32_t clock);
 void lp_draw_visitor(struct canvas *c, const struct lp_back *back, const struct lp_fx *fx);
 void lp_draw_bush(struct canvas *c, int x, int y, uint32_t clock);
 static inline bool lp_mark_is_flat(uint8_t mark) { return mark == LP_PUDDLE || mark == LP_PEEL; }

@@ -96,6 +96,7 @@ void EXPORT(sim_visit)(int visitor, int aim) {
     central.back.visitor = (uint8_t)visitor;
     central.back.aim = (uint8_t)aim;
     central.visit_t = 0;
+    central.anchor = central.cam;
 }
 int EXPORT(sim_play)(int game) {
     end_game(&central, false);
@@ -114,6 +115,17 @@ int EXPORT(sim_play)(int game) {
 }
 int EXPORT(sim_do)(int slot, int deed) {
     return has(&central, slot) && do_deed(&central, &central.pet[slot], deed);
+}
+/* look somewhere else without moving anybody, for a panorama */
+void EXPORT(sim_look)(int cam) {
+    struct lp_scene there = central.scene;
+    there.world.present &= (uint8_t)(lp_aquarium(&central) ? 7 : 0);
+    there.world.cam = (int16_t)cam;
+    there.pet[0].x = -32;
+    there.pet[0].y = 20;
+    there.back.visitor = 0;
+    lp_render(frames[0], &there, &fx_left, 0, true);
+    lp_render(frames[1], &there, &fx_left, 1, true);
 }
 /* a pose for the sprite sheet, straight into the picture */
 void EXPORT(sim_pose)(int species, int action, int facing, int t, int wear, int carry, int extra) {
@@ -209,4 +221,6 @@ int EXPORT(sim_back)(int side, int what) { /* place, weather, hour, garden, visi
     return all[(unsigned)what % sizeof(all)];
 }
 int EXPORT(sim_hold)(void) { return central.hold; }
+int EXPORT(sim_cam)(int side) { return (side ? &remote : &central.scene)->world.cam; }
+int EXPORT(sim_trip)(int to) { return to < 0 ? central.trip : start_trip(&central, to); }
 int EXPORT(sim_seek)(void) { return central.seek; }

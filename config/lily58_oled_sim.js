@@ -23,7 +23,9 @@ const actionNames = ["schaut", "läuft", "rennt", "sitzt", "putzt sich", "schlä
   "springt", "freut sich", "frisst", "spielt", "tanzt", "tippt mit", "stupst", "lauert", "genießt", "faulenzt",
   "macht ein Nickerchen", "rutscht", "buddelt", "schüttelt sich", "winkt", "posiert", "hält sich die Ohren zu",
   "streckt sich", "versteckt sich", "schaut nach oben", "ruft", "macht Blasen"];
-const places = ["Wiese", "Strand", "Wald", "Wohnzimmer"], waters = ["Wasserpflanzen", "Riff", "Wrack", "Wasserpflanzen"];
+const places = ["Wiese", "Strand", "Wald", "Wohnzimmer"];
+/* the betta's tank by the position of the camera */
+const waterAt = cam => cam < 64 ? "Wasserpflanzen" : cam < 128 ? "Riff" : "Wrack";
 const weathers = ["klar", "Regen", "Schnee", "Wind", "Gewitter", "Regenbogen"];
 const visitors = ["", "Igel", "Entenfamilie", "Maulwurf", "Gespenst", "UFO", "Schnecke", "Sternschnuppe",
   "Heißluftballon", "Vogelschwarm", "Eisenbahn", "Fischschwarm", "Schildkröte", "U-Boot"];
@@ -119,7 +121,7 @@ function updateOleds() {
   const [place, weather, hour, garden, visitor] = [0, 1, 2, 3, 4].map(what => pet.sim_back(0, what));
   const time = hour < 4 ? "Morgen" : hour < 38 ? "Tag" : hour < 42 ? "Abend" : "Nacht";
   const wet = home.includes(11);
-  ui["pet-stats"].textContent = `${(wet ? waters : places)[place]} · ${time} · ${weathers[weather]}`
+  ui["pet-stats"].textContent = `${wet ? waterAt(pet.sim_cam(0)) : places[place]}${pet.sim_trip(-1) ? " (auf Ausflug)" : ""} · ${time} · ${weathers[weather]}`
     + (visitor ? ` · zu Besuch: ${visitors[visitor]}` : "") + ` · Garten Stufe ${garden}`
     + ` · Stimmung ${pet.sim_mood()} · Energie ${pet.sim_energy()} · ${pet.sim_hold() ? "Gruppe festgehalten" : "Tiere kommen und gehen"} · `
     + (ui["split-online"].checked ? "eine gemeinsame Welt" : "Split-Link getrennt, jede Hälfte hat ihre eigene Welt");
@@ -257,7 +259,7 @@ function selfTest() {
   });
   ui["auto-type"].checked = false;
   /* every place in every weather, with every visitor */
-  let worlds = true;
+  let worlds = true, trips = 0;
   for (let i = 0; i < 24; i++) {
     pet.sim_scene(i % 4, i % 6, (i * 11) % 64);
     pet.sim_visit(1 + i % 13, i % 4);
@@ -265,6 +267,14 @@ function selfTest() {
     run(60);
     worlds = worlds && lit(0) > 20 && lit(1) > 20 && pet.sim_back(0, 0) === i % 4 && pet.sim_back(1, 0) === i % 4;
   }
+  /* an outing through the whole map, and a swim through the tank */
+  const wetNow = petsOn(0).some(slot => pet.sim_species(0, slot) === 11);
+  if (wetNow) pet.sim_command(23);
+  pet.sim_scene(3, 0, 20);
+  run(20);
+  if (pet.sim_trip(1)) trips++;
+  run(500, () => { worlds = worlds && pet.sim_cam(0) === pet.sim_cam(1) && lit(0) > 20 && lit(1) > 20; });
+  worlds = worlds && trips === 1 && pet.sim_cam(0) === 288 && pet.sim_trip(-1) === 0;
   const ok = counts.every(n => n === 58) && document.querySelectorAll(".mode").length === 12
     && seen[0] && seen[1] && frames && mirrored && crowd === 3 && games > 100 && slept && early > 150 && late === 0 && worlds;
   document.documentElement.dataset.selftest = ok ? "passed"

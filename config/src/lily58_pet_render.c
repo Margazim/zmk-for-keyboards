@@ -1464,7 +1464,7 @@ static void pet_fx(struct lp_fx *fx, const struct lp_scene *scene, const struct 
     if (moving && s->z == 0 && dx * dx + dy * dy >= 36) {
         int side = (fx->pet[slot].foot ^= 1) ? 2 : -2;
         bool vertical = iabs(dy) > iabs(dx);
-        fx->prints[fx->next_print].x = (uint8_t)iclamp(s->x + (vertical ? side : 0), 0, 63);
+        fx->prints[fx->next_print].x = (int16_t)(s->x + (vertical ? side : 0));
         fx->prints[fx->next_print].y = (uint8_t)iclamp(s->y + (vertical ? 0 : side / 2), 0, 127);
         fx->prints[fx->next_print].ttl = 36;
         fx->next_print =
@@ -1480,7 +1480,7 @@ static void pet_fx(struct lp_fx *fx, const struct lp_scene *scene, const struct 
     }
     if (fx->pet[slot].z > 2 && s->z == 0 && s->action != LP_SPECIAL) { /* touch down */
         fx->pet[slot].land = 2;
-        if (b->mark == LP_PUDDLE && iabs(s->x - b->mark_x) < 12 && iabs(s->y - b->mark_y) < 9) {
+        if (b->mark == LP_PUDDLE && iabs(s->x + scene->world.cam - b->mark_x) < 12 && iabs(s->y - b->mark_y) < 9) {
             spray(fx, s->x, s->y - 2, 7); /* splash! */
         }
         for (int i = -1; i <= 1; i += 2) {
@@ -1527,6 +1527,21 @@ static void pet_fx(struct lp_fx *fx, const struct lp_scene *scene, const struct 
 void lp_fx_step(struct lp_fx *fx, const struct lp_scene *scene) {
     const struct lp_world *w = &scene->world;
     fx->clock++;
+
+    int by = fx->primed ? w->cam - fx->cam : 0; /* footprints stay where they are */
+    fx->cam = w->cam;
+    for (unsigned i = 0; i < sizeof(fx->prints) / sizeof(fx->prints[0]) && by; i++) {
+        fx->prints[i].x = (int16_t)(fx->prints[i].x - by);
+        fx->prints[i].ttl = iabs(by) > 24 ? 0 : fx->prints[i].ttl; /* somewhere else */
+    }
+    for (unsigned i = 0; i < sizeof(fx->parts) / sizeof(fx->parts[0]) && by; i++) {
+        fx->parts[i].x = (int16_t)(fx->parts[i].x - by);
+    }
+    for (int i = 0; i < LP_MAX_PETS && by; i++) {
+        fx->pet[i].x = (int16_t)(fx->pet[i].x - by);
+        fx->pet[i].print_x = (int16_t)(fx->pet[i].print_x - by);
+    }
+    fx->prop_x = (int16_t)(fx->prop_x - by);
 
     for (unsigned i = 0; i < sizeof(fx->prints) / sizeof(fx->prints[0]); i++) {
         if (fx->prints[i].ttl) {
@@ -1597,20 +1612,9 @@ void lp_fx_step(struct lp_fx *fx, const struct lp_scene *scene) {
     if (fx->primed && b->mark != fx->mark &&
         (b->mark == LP_CHEST || b->mark == LP_GIFT || b->mark == LP_GIFT_OPEN ||
          b->mark == LP_SNOWMAN || b->mark == LP_CASTLE || b->mark == LP_BUSH)) {
-        sparkle(fx, b->mark_x, b->mark_y - 6, 8);
+        sparkle(fx, b->mark_x - w->cam, b->mark_y - 6, 8);
     }
     fx->mark = b->mark;
-    if (!fx->primed) {
-        fx->place = b->place;
-    } else if (b->place != fx->place) {
-        fx->old_place = fx->place;
-        fx->place = b->place;
-        fx->dissolve = 16;
-    }
-    if (fx->dissolve > 0) {
-        fx->dissolve--;
-    }
-
     fx->present = w->present;
     fx->prop = w->prop;
     if (w->prop != LP_NO_PROP) { /* remembered for the frog's tongue */
@@ -2142,7 +2146,7 @@ static void draw_pet(struct canvas *c, struct lp_pose *s, const struct lp_world 
     } else if (s->action == LP_SLEEP) {
         y -= 1;
     }
-    s->x = (uint8_t)iclamp(x, 0, 63);
+    s->x = (int8_t)iclamp(x, -32, 95);
 
     compose(s, clock);
     blit_pet(c, s->x, y, mirror, squash, clip);
@@ -2187,7 +2191,7 @@ static void draw_pet(struct canvas *c, struct lp_pose *s, const struct lp_world 
 
 void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx, uint8_t side,
                bool linked) {
-    struct canvas canvas = {.fb = fb, .ox = side * LP_SCREEN_W};
+    struct canvas canvas = {.fb = fb, .ox = side * LP_SCREEN_W, .left = -1000};
     struct canvas *c = &canvas;
     const struct lp_world *w = &scene->world;
     uint32_t clock = fx->clock;
@@ -2200,7 +2204,13 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
     for (int i = 0; i < LP_MAX_PETS; i++) {
         wet |= ((w->present >> i) & 1) && scene->pet[i].species == LP_BETTA;
     }
-    lp_draw_backdrop(c, scene, fx, wet);
+    const struct lp_back *b = &scene->back;
+    const int cam = w->cam, mark_x = b->mark_x - cam;
+    const bool rests = !wet && cam == lp_place_origin(b->place); /* or are they on their way? */
+    lp_draw_backdrop(c, scene, clock, wet);
+    if (lp_mark_is_flat(b->mark)) {
+        lp_draw_mark(c, b->mark, mark_x, b->mark_y, rests, clock);
+    }
     for (unsigned i = 0; i < sizeof(fx->prints) / sizeof(fx->prints[0]); i++) {
         if (fx->prints[i].ttl > 9 || (fx->prints[i].ttl & 1)) {
             px(c, fx->prints[i].x, fx->prints[i].y, 1);
@@ -2219,8 +2229,11 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
             pose[i].species = LP_CAT;
         }
         toy_spot(i, side, linked, &tx[i], &ty[i]);
-        toy[i] = !wet && here[i] && (i < toys_on_show(linked) || pose[i].action == LP_SPECIAL);
+        toy[i] = rests && here[i] && (i < toys_on_show(linked) || pose[i].action == LP_SPECIAL);
 
+        if (!rests) {
+            continue;
+        }
         int bx, by;
         bed_spot(i, side, linked, &bx, &by);
         bool used = i == 0; /* the first bed is always there, the others when needed */
@@ -2230,10 +2243,25 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
                     (o->action == LP_SLEEP || o->action == LP_DOZE);
         }
         if (used) {
-            if (wet) {
-                leaf_bed(c, bx, by);
-            } else {
-                stamp(c, &bed, bx - 11, by - 4);
+            stamp(c, &bed, bx - 11, by - 4);
+        }
+    }
+    for (int i = 0; i < TANK_LEAVES && wet; i++) {
+        leaf_bed(c, lp_tank_leaf(i) - cam, 114);
+    }
+    for (int k = 0; k < LP_PLACE_COUNT && !wet && !rests; k++) {
+        int from = lp_place_origin((uint8_t)k) - cam; /* toys and bed wait in every place */
+        if (from <= -2 * LP_SCREEN_W || from >= 2 * LP_SCREEN_W) {
+            continue;
+        }
+        int bx, by;
+        bed_spot(0, side, linked, &bx, &by);
+        stamp(c, &bed, bx - 11 + from, by - 4);
+        for (int i = 0; i < toys_on_show(linked); i++) {
+            if (here[i]) {
+                struct lp_pose idle = {.species = pose[i].species};
+                toy_back(c, &idle, clock, tx[i] + from, ty[i]);
+                toy_front(c, &idle, clock, tx[i] + from, ty[i], false);
             }
         }
     }
@@ -2272,7 +2300,6 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
     if (w->prop == LP_BALL || w->prop == LP_CRITTER || w->prop == LP_ROPE) {
         QUEUE(w->prop_y + (w->prop == LP_ROPE), D_PROP, 0);
     }
-    const struct lp_back *b = &scene->back;
     if (b->mark != LP_NO_MARK && !lp_mark_is_flat(b->mark)) {
         QUEUE(b->mark_y, D_MARK, 0);
     }
@@ -2285,7 +2312,7 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
     if (w->twin > 0 && w->twin <= LP_MAX_PETS && here[w->twin - 1]) { /* a double next door */
         twin = pose[w->twin - 1];
         if (linked) {
-            twin.x = (uint8_t)(twin.x < LP_SCREEN_W ? twin.x + LP_SCREEN_W : twin.x - LP_SCREEN_W);
+            twin.x = (int8_t)(twin.x < LP_SCREEN_W ? twin.x + LP_SCREEN_W : twin.x - LP_SCREEN_W);
         } else {
             twin.y = (uint8_t)(twin.y > 76 ? twin.y - 34 : twin.y + 34);
         }
@@ -2308,9 +2335,11 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
         } else if (draw[k].kind == D_PROP) {
             draw_prop(c, w, b, fly, wet, clock);
         } else if (draw[k].kind == D_MARK) {
-            lp_draw_mark(c, b, clock);
+            lp_draw_mark(c, b->mark, mark_x, b->mark_y, rests, clock);
         } else if (draw[k].kind == D_VISITOR) {
+            c->ox += cam - w->anchor; /* it passes by there, wherever the camera is now */
             lp_draw_visitor(c, b, fx);
+            c->ox -= cam - w->anchor;
         } else if (draw[k].kind == D_TWIN) {
             draw_pet(c, &twin, w, fx, i, tx[i], ty[i]);
         } else {
@@ -2321,7 +2350,7 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
         draw_laser(c, w, clock);
     }
 
-    lp_draw_weather(c, b, clock, wet);
+    lp_draw_weather(c, scene, clock, wet);
     draw_fx(c, fx);
     if (w->flash) { /* through the viewfinder */
         int left = side * LP_SCREEN_W, right = left + LP_SCREEN_W - 1;

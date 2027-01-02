@@ -8,8 +8,10 @@
  * the same code runs in the firmware and in the browser preview
  * (config/build_oled_sim.py).
  *
- * World: seen slightly from above, 64 x 128 pixels = the two portrait OLEDs
- * side by side. Up to LP_MAX_PETS animals roam it and play with each other.
+ * The two portrait OLEDs side by side are a window of 64 x 128 pixels into a
+ * wider world, seen slightly from above. Positions count from the left edge of
+ * that window; the camera (lp_world.cam) says where in the world it is. Up to
+ * LP_MAX_PETS animals roam it and play with each other.
  */
 
 #pragma once
@@ -236,7 +238,7 @@ struct lp_pose {
     uint8_t action;
     uint8_t facing;
     uint8_t t; /* action tick, 0..63 */
-    uint8_t x; /* feet position, world coordinates */
+    int8_t x; /* feet position in the window, -32..95: may be out of sight */
     uint8_t y;
     uint8_t z; /* height above the floor, 0..31 */
     uint8_t look;
@@ -251,7 +253,7 @@ struct lp_world {
     uint8_t present; /* one bit per pet slot */
     uint8_t paws;    /* bit 0: key on the left half, bit 1: right half */
     uint8_t prop;
-    uint8_t prop_x;
+    int8_t prop_x; /* like lp_pose.x */
     uint8_t prop_y;
     uint8_t prop_z; /* even values 0..30 */
     uint8_t prop_frame;
@@ -260,6 +262,8 @@ struct lp_world {
     uint8_t twin;   /* slot + 1 of the pet that has a double */
     uint8_t flash;  /* somebody takes a picture */
     uint8_t hold;   /* this group stays together */
+    int16_t cam;    /* world x of the left edge of the window */
+    int16_t anchor; /* where the camera was when the visitor came */
 };
 
 /* The surroundings. Both halves work out the details from these few numbers. */
@@ -272,7 +276,7 @@ struct lp_back {
     uint8_t visit_t; /* its time in units of 32 ticks */
     uint8_t aim;     /* where the visitor is heading, 0..3 */
     uint8_t mark;
-    uint8_t mark_x;
+    int16_t mark_x; /* world x; inside struct lp_game counted from the window */
     uint8_t mark_y;
     uint8_t energy; /* 0..100 */
     uint8_t mood;   /* 0..100 */
@@ -372,13 +376,26 @@ struct lp_game {
     uint32_t place_t;
     uint32_t visited[LP_VISITOR_COUNT];
     bool bone; /* buried somewhere */
-    uint8_t bone_x, bone_y;
+    int16_t bone_x;
+    uint8_t bone_y;
     struct { /* what a chest or a bush stands in front of for a moment */
-        uint8_t mark, x, y;
+        int16_t x;
+        uint8_t mark, y;
         uint16_t t;
     } under;
     uint8_t lifted;   /* slot + 1 in the beam of the ufo */
     uint8_t surprise; /* counts the surprises */
+
+    /* the camera, and outings from one place to the next */
+    int16_t cam, cam_acc, anchor; /* cam_acc: 1/16 pixels still to go */
+    int16_t fish_x;               /* where the betta was, in the world */
+    int16_t view_x;               /* and where in the window it belongs, 1/16 pixel */
+    uint8_t frame;                /* the screen the camera keeps it on */
+    uint8_t trip, trip_to, trip_wish, later;
+    int8_t trip_dir;
+    uint8_t column[LP_MAX_PETS], marchers, late;
+    uint16_t trip_t;
+    uint32_t been[LP_PLACE_COUNT];
 
     /* who comes and goes */
     bool hold;
@@ -418,16 +435,17 @@ struct lp_particle {
 struct lp_fx {
     uint32_t clock;
     bool primed;
-    uint8_t present, prop, prop_x, prop_y, prop_z;
+    uint8_t present, prop, prop_y, prop_z;
+    int16_t prop_x, cam;
     uint8_t visitor, mark;
-    uint16_t visit_t;          /* the visitor's clock, in ticks */
-    uint8_t place, old_place;  /* dissolving from one into the other */
-    uint8_t dissolve;
+    uint16_t visit_t; /* the visitor's clock, in ticks */
     struct {
-        uint8_t species, extra, x, y, z, print_x, print_y, foot, land;
+        int16_t x, print_x;
+        uint8_t species, extra, y, z, print_y, foot, land;
     } pet[LP_MAX_PETS];
     struct {
-        uint8_t x, y, ttl;
+        int16_t x;
+        uint8_t y, ttl;
     } prints[16];
     struct lp_particle parts[24];
     uint8_t next_print, next_part;

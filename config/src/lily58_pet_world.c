@@ -180,6 +180,7 @@ bool lp_world_invite(struct lp_game *g) {
     g->back.visit_t = 0;
     g->visit_t = 0;
     g->visited[kind] = g->clock + 1;
+    g->anchor = g->cam;
     return true;
 }
 
@@ -195,7 +196,7 @@ static void visit_step(struct lp_game *g) {
     }
     if (g->visit_cool > 0) {
         g->visit_cool--;
-    } else if (!lp_world_invite(g)) {
+    } else if (g->trip || !lp_world_invite(g)) {
         g->visit_cool = MINUTE;
     }
 }
@@ -211,6 +212,10 @@ void lp_world_weather(struct lp_game *g, uint8_t weather) {
     };
     g->back.weather = weather;
     g->weather_t = (uint16_t)between(g, minutes[weather][0] * MINUTE, minutes[weather][1] * MINUTE);
+    if (chance(g, weather == LP_STORM ? 50 : weather == LP_RAIN ? 20 : 0)) {
+        g->trip_wish = LP_ROOM + 1; /* better go home */
+        g->place_t = (uint32_t)imin((int)g->place_t, 50);
+    }
 
     uint8_t mark = g->back.mark;
     if (weather != LP_SNOW && mark >= LP_SNOW_1 && mark <= LP_SNOWMAN) {
@@ -240,7 +245,13 @@ static void next_weather(struct lp_game *g) {
 
 void lp_world_place(struct lp_game *g, uint8_t place) {
     g->back.place = place;
-    g->place_t = (uint32_t)between(g, 24, 40) * MINUTE;
+    g->been[place] = g->clock + 1;
+    g->place_t = (uint32_t)between(g, 9, 16) * MINUTE;
+    if (lp_aquarium(g)) {
+        return;
+    }
+    g->cam = (int16_t)lp_place_origin(place);
+    g->cam_acc = 0;
     g->bone = false; /* left behind */
     g->under.mark = LP_NO_MARK;
     g->back.mark = LP_NO_MARK;
@@ -257,7 +268,7 @@ void lp_world_mark(struct lp_game *g, uint8_t mark, int x, int y, uint16_t ticks
         g->under.t = g->mark_t;
     }
     g->back.mark = mark;
-    g->back.mark_x = (uint8_t)iclamp(x, 0, 2 * LP_SCREEN_W - 1);
+    g->back.mark_x = (int16_t)x;
     g->back.mark_y = (uint8_t)iclamp(y, 0, LP_SCREEN_H - 1);
     g->mark_t = ticks;
 }
@@ -293,8 +304,8 @@ static void mark_step(struct lp_game *g) {
 void lp_world_init(struct lp_game *g) {
     g->back.hour = 2; /* a new morning */
     g->hour_t = HOUR_TICKS;
-    g->back.place = LP_MEADOW;
-    g->place_t = (uint32_t)between(g, 14, 22) * MINUTE;
+    lp_world_place(g, LP_MEADOW);
+    g->place_t = (uint32_t)between(g, 5, 9) * MINUTE;
     g->weather_t = (uint16_t)between(g, 3 * MINUTE, 6 * MINUTE);
     g->visit_cool = (uint16_t)between(g, 2 * MINUTE, 3 * MINUTE);
     g->swap_t = (uint16_t)between(g, 20 * MINUTE, 30 * MINUTE);
@@ -308,11 +319,7 @@ void lp_world_step(struct lp_game *g) {
     if (g->weather_t == 0 || --g->weather_t == 0) {
         next_weather(g);
     }
-    if (g->place_t > 0) {
-        g->place_t--;
-    } else if (g->game == 0 && g->seek == 0 && g->back.visitor == LP_NOBODY) {
-        lp_world_place(g, (uint8_t)((g->back.place + between(g, 1, 3)) % LP_PLACE_COUNT));
-    }
+    g->place_t -= g->place_t > 0; /* then it is time for an outing */
     visit_step(g);
     mark_step(g);
 }

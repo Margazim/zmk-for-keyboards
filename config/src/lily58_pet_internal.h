@@ -78,6 +78,26 @@ static inline void bed_spot(int slot, uint8_t side, bool linked, int *x, int *y)
     }
 }
 
+/* ---------- the map ----------
+ *
+ * On land the four places lie in a row, each as wide as the window, with a bit
+ * of path in between: home, the meadow, the forest and the beach. The betta has
+ * a tank of its own, four windows wide. */
+#define PLACE_STEP 96
+#define LAND_W (3 * PLACE_STEP + 2 * LP_SCREEN_W)
+#define TANK_W 256
+#define TANK_NEST 48 /* under the surface, above the first leaf */
+
+static inline int lp_place_origin(uint8_t place) {
+    static const uint8_t order[LP_PLACE_COUNT] = {
+        [LP_ROOM] = 0, [LP_MEADOW] = 1, [LP_FOREST] = 2, [LP_BEACH] = 3};
+    return order[place % LP_PLACE_COUNT] * PLACE_STEP;
+}
+
+/* the broad leaves the betta sleeps on */
+#define TANK_LEAVES 2
+static inline int lp_tank_leaf(int i) { return i == 0 ? 48 : 160; }
+
 /* ---------- the world, lily58_pet_world.c ---------- */
 
 bool lp_aquarium(const struct lp_game *g);

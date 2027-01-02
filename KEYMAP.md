@@ -11,7 +11,7 @@ Die interaktive Grafik zeigt die Tasten beider Hälften und alle vier Ebenen: [T
 
 ## OLED-Haustiere
 
-Beide Hochkant-Displays bilden zusammen eine kleine Welt (64 × 128 Pixel), schräg von oben gesehen. Bis zu drei Tiere leben darin, laufen von einer Tastaturhälfte zur anderen und spielen miteinander. **Du musst nichts tun:** Orte, Wetter, Tageszeit, Besucher und sogar die Tiere selbst wechseln von allein.
+Beide Hochkant-Displays sind zusammen ein Fenster (64 × 128 Pixel) in eine größere Welt, schräg von oben gesehen. Bis zu drei Tiere leben darin, laufen von einer Tastaturhälfte zur anderen und spielen miteinander. **Du musst nichts tun:** Orte, Wetter, Tageszeit, Besucher und sogar die Tiere selbst wechseln von allein.
 
 ![Vorschau beider OLEDs](config/lily58-oled-preview.gif)
 
@@ -40,7 +40,7 @@ Ein Druck holt das Tier dazu, ein zweiter schickt es wieder heim. Beim vierten T
 
 | Taste | Was passiert |
 | --- | --- |
-| V | **Überraschung:** jedes Mal etwas anderes, ob Besuch, Spiel, Wetter, Verkleidung oder neuer Ort |
+| V | **Überraschung:** jedes Mal etwas anderes, ob Besuch, Spiel, Wetter, Verkleidung oder Ausflug |
 | C | **Verstecken:** Ein Tier verschwindet hinter einem Busch und wechselt vielleicht die Seite. Loslassen und raten: Lower tippen heißt links, Raise tippen heißt rechts |
 | X | Festhalten: diese Gruppe bleibt (Herzen), nochmal drücken: Tiere kommen und gehen wieder (Winken) |
 | linker / rechter Drehregler | Laserpunkt waagerecht / senkrecht bewegen |
@@ -58,7 +58,8 @@ Ein Druck holt das Tier dazu, ein zweiter schickt es wieder heim. Beim vierten T
 
 - **Spiele:** Ball, Fangen, Wettrennen, Tauziehen, Bockspringen, Verstecken, Huckepack, Polonaise, Tanzen, Kuscheln, Blumen schenken, Begrüßen und nachts ein Lagerfeuer.
 - **Freundschaften:** Wer oft miteinander spielt, mag sich mehr, kuschelt häufiger und teilt sich ein Bett. Rivalen wie Katze und Hund laufen lieber um die Wette.
-- **Orte:** Wiese, Strand, Wald und Wohnzimmer; beim Betta Wasserpflanzen, Riff und Wrack.
+- **Ausflüge:** Haus, Wiese, Wald und Strand liegen nebeneinander auf einer Karte. Etwa alle zehn bis sechzehn Minuten bricht die Gruppe gemeinsam auf, und die Kamera geht mit: durch die Haustür, am Gartenzaun und am Wegweiser vorbei bis zu den Dünen. Oft trödelt einer und muss hinterherrennen. Bei Regen und Gewitter gehen sie manchmal nach Hause. Drückst du unterwegs eine Taste, führen sie das nach der Ankunft aus.
+- **Großes Becken:** Der Betta hat vier Fensterbreiten Platz, mit Wasserpflanzen, einem Felsbogen im Riff und einem Wrack. Die Kamera folgt ihm. Mit dem Laserpunkt am Bildrand lockst du ihn weiter.
 - **Wetter:** Regen (mit Regenschirmen und Pfützen), Schnee (mit Schneemann), Wind, Gewitter und Regenbogen. Im Wohnzimmer sieht man es durchs Fenster.
 - **Tag und Nacht:** Ein Tag dauert etwa eine Stunde Nutzung. Die Tastatur hat keine Uhr und beginnt nach dem Einschalten am Morgen.
 - **Besucher:** Igel, Entenfamilie, Maulwurf, Gespenst, UFO, Schnecke, Sternschnuppe, Ballon, Vögel und Eisenbahn; unter Wasser Fischschwarm, Schildkröte und U-Boot.
@@ -114,11 +115,12 @@ Die linke Hälfte berechnet die Welt, die rechte zeichnet sie nur. Ohne Split-Ve
 | Was | Wo |
 | --- | --- |
 | Verhalten der Tiere; Charakter in der Tabelle `TRAITS` | `config/src/lily58_pet.c` |
-| Wetter, Orte, Tageszeit und Besucher | `config/src/lily58_pet_world.c` |
+| Wetter, Tageszeit und Besucher | `config/src/lily58_pet_world.c` |
+| Kamera (`camera_step`) und Ausflüge (`trip_step`) | `config/src/lily58_pet.c` |
+| Lage der Orte auf der Karte, Größe des Beckens | `config/src/lily58_pet_internal.h` |
 | Tiere zeichnen | `config/src/lily58_pet_render.c` |
 | Welt zeichnen | `config/src/lily58_pet_scenery.c` |
 | Pixel-Art (`#` leuchtet, `o` dunkel, `.` durchsichtig) | `config/src/lily58_pet_art.h`, `config/src/lily58_pet_scenery_art.h` |
-| Gemeinsame Maße und Plätze | `config/src/lily58_pet_internal.h` |
 | Anbindung an ZMK | `config/src/lily58_oled.c` |
 
 Die Vorschau in der HTML-Datei führt denselben Code als WebAssembly aus; Ort, Wetter und Garten lassen sich dort einstellen. Nach Änderungen neu bauen mit `python config/build_oled_sim.py` (einmalig vorher `pip install ziglang`).

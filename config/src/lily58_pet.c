@@ -65,6 +65,7 @@ enum lp_goal {
     G_PARTY,
     G_PAT,
     G_UFO,
+    G_TRIP, /* marching to another place, see trip_step() */
 };
 
 /* What two or three pets can play together. */
@@ -198,13 +199,27 @@ static bool raining(const struct lp_game *g) {
 }
 
 static void x_range(const struct lp_game *g, int *lo, int *hi) {
-    int half = lp_aquarium(g) ? 16 : PET_HALF; /* the fins need room */
-    if (g->linked) {
+    const int half = PET_HALF;
+    if (lp_aquarium(g)) { /* the whole tank, the camera follows */
+        *lo = 16 - g->cam;
+        *hi = TANK_W - 16 - g->cam;
+    } else if (g->linked) {
         *lo = half;
         *hi = 2 * LP_SCREEN_W - half;
     } else {
         *lo = g->side * LP_SCREEN_W + half;
         *hi = g->side * LP_SCREEN_W + LP_SCREEN_W - half;
+    }
+}
+
+/* Where things may roll or fly. */
+static void prop_range(const struct lp_game *g, int *lo, int *hi) {
+    if (lp_aquarium(g)) {
+        *lo = 4 - g->cam;
+        *hi = TANK_W - 5 - g->cam;
+    } else {
+        *lo = g->linked ? 3 : g->side * LP_SCREEN_W + 3;
+        *hi = g->linked ? 2 * LP_SCREEN_W - 4 : g->side * LP_SCREEN_W + 28;
     }
 }
 
@@ -219,6 +234,124 @@ static int beside_x(int edge) {
 /* The x a resting pet has on the given screen, fully visible. */
 static int screen_x(const struct lp_game *g, int screen, int x_on_screen) {
     return (g->linked ? screen : g->side) * LP_SCREEN_W + x_on_screen;
+}
+
+/* =========================================================================
+ *  The camera
+ * ========================================================================= */
+
+/* Move the window over the world: everything that stays where it is shifts the
+ * other way. */
+static void scroll(struct lp_game *g, int by) {
+    g->cam = (int16_t)(g->cam + by);
+    for (int i = 0; i < LP_MAX_PETS; i++) {
+        struct lp_pet *p = &g->pet[i];
+        p->x = (int16_t)(p->x - Q(by));
+        p->tx = (int16_t)(p->tx - Q(by));
+        p->from_x = (int16_t)(p->from_x - Q(by));
+        p->to_x = (int16_t)(p->to_x - Q(by));
+    }
+    g->prop_x = (int16_t)(g->prop_x - Q(by));
+    g->back.mark_x = (int16_t)(g->back.mark_x - by);
+    g->under.x = (int16_t)(g->under.x - by);
+    g->bone_x = (int16_t)(g->bone_x - by);
+}
+
+/* Where in the window the betta is kept: the middle of one screen. */
+static int frame_x(const struct lp_game *g) {
+    return g->linked ? g->frame * LP_SCREEN_W + 16 : g->side * LP_SCREEN_W + 16;
+}
+
+static void tank_range(const struct lp_game *g, int *lo, int *hi) {
+    *lo = g->linked ? 0 : -g->side * LP_SCREEN_W;
+    *hi = TANK_W - LP_SCREEN_W - (g->linked ? LP_SCREEN_W : g->side * LP_SCREEN_W);
+}
+
+/* On a long swim look ahead: keep the fish on the screen it is coming from. On
+ * a short one it may change over to the other half of the keyboard. */
+static void choose_frame(struct lp_game *g, const struct lp_pet *p) {
+    int far = PX(p->tx - p->x);
+    if (!g->linked) {
+        return;
+    }
+    if (iabs(far) > 60 && chance(g, 60)) {
+        g->frame = far < 0;
+    } else if (iabs(far) > 20 && chance(g, 45)) {
+        g->frame = far > 0;
+    }
+}
+
+/* Glide along with the betta. It drifts to its place in the window, and the
+ * camera makes up for the rest of the way. */
+static void camera_step(struct lp_game *g) {
+    const struct lp_pet *p = NULL;
+    for (int i = 0; i < LP_MAX_PETS; i++) {
+        if (has(g, i) && g->pet[i].species == LP_BETTA) {
+            p = &g->pet[i];
+        }
+    }
+    if (p == NULL) {
+        return;
+    }
+    int lo, hi, world = p->x + Q(g->cam);
+    int moved = iabs(world - g->fish_x);
+    g->fish_x = (int16_t)world;
+    tank_range(g, &lo, &hi);
+
+    bool swims = walking(p);
+    int goal = PX(swims ? p->tx : p->x) + g->cam - frame_x(g);
+    if (g->linked && (goal < lo - 4 || goal > hi + 4)) { /* too close to the end of the tank */
+        g->frame = goal < lo ? 0 : 1;
+        goal = PX(swims ? p->tx : p->x) + g->cam - frame_x(g);
+    }
+    int spot = (swims ? p->tx : p->x) - Q(iclamp(goal, lo, hi) - g->cam); /* where it ends up */
+    if (!swims) { /* the camera rests and only centres the fish gently */
+        g->view_x = p->x;
+    }
+    int left = spot - g->view_x, step = iabs(left) > Q(2) ? 12 : 0;
+    if (swims) { /* changing screens does not take longer than it has to */
+        bool same_way = (left > 0) == (p->tx > p->x);
+        step = imax(same_way ? imin(12, moved) : 12, /* so the camera never backs up */
+                    iabs(left) * moved / imax(iabs(p->tx - p->x) + moved, 16));
+    }
+    g->view_x = (int16_t)(g->view_x + iclamp(left, -step, step));
+    /* whole pixels, taken from the fish: this way it never trembles */
+    int cam = iclamp(PX(world) - PX(g->view_x), lo, hi);
+    if (cam != g->cam) {
+        scroll(g, cam - g->cam);
+    }
+}
+
+/* Somebody else's world: water for the betta, land for everybody else. */
+static void reset_camera(struct lp_game *g) {
+    g->back.mark = g->under.mark = LP_NO_MARK;
+    g->back.visitor = LP_NOBODY;
+    g->bone = false;
+    g->trip = 0;
+    g->cam_acc = 0;
+    g->frame = 0;
+    g->cam = (int16_t)(lp_aquarium(g) ? 64 : lp_place_origin(g->back.place));
+    for (int i = 0; i < LP_MAX_PETS; i++) {
+        if (has(g, i)) {
+            g->fish_x = (int16_t)(g->pet[i].x + Q(g->cam));
+            g->view_x = g->pet[i].x;
+        }
+    }
+}
+
+/* Where a pet sleeps: its own bed, or the nearest leaf in the tank. */
+static void bed_of(const struct lp_game *g, int slot, int *x, int *y) {
+    bed_spot(slot, g->side, g->linked, x, y);
+    if (lp_aquarium(g)) {
+        int here = PX(g->pet[slot].x) + g->cam, best = lp_tank_leaf(0);
+        for (int i = 1; i < TANK_LEAVES; i++) {
+            if (iabs(lp_tank_leaf(i) - here) < iabs(best - here)) {
+                best = lp_tank_leaf(i);
+            }
+        }
+        *x = best - g->cam;
+        *y = 114;
+    }
 }
 
 /* =========================================================================
@@ -255,7 +388,10 @@ static void walk_to(struct lp_game *g, struct lp_pet *p, int x, int y, bool run,
     p->ty = Q(iclamp(y, PET_MIN_Y, PET_MAX_Y));
     p->goal = goal;
     bool slide = run && p->species == LP_PENGUIN && !p->in_game;
-    start(p, slide ? LP_SLIDE : run ? LP_RUN : LP_WALK, 160);
+    start(p, slide ? LP_SLIDE : run ? LP_RUN : LP_WALK, p->species == LP_BETTA ? 420 : 160);
+    if (p->species == LP_BETTA) {
+        choose_frame(g, p);
+    }
 }
 
 /* Parabolic jump to another spot (or on the spot). */
@@ -277,7 +413,7 @@ static void hop(struct lp_game *g, struct lp_pet *p, uint16_t len, uint8_t heigh
 
 /* A pet caught between the two screens steps fully onto one of them. */
 static void tidy(struct lp_game *g, struct lp_pet *p) {
-    if (g->linked && iabs(PX(p->x) - LP_SCREEN_W) < 10) {
+    if (!lp_aquarium(g) && g->linked && iabs(PX(p->x) - LP_SCREEN_W) < 10) {
         p->x = Q(PX(p->x) < LP_SCREEN_W ? 20 : 44);
     }
 }
@@ -349,6 +485,19 @@ static bool spot_free(const struct lp_game *g, const struct lp_pet *me, int x, i
 /* A new resting place: fully on one screen, away from where the pet and the
  * others are, preferably on the emptier screen. */
 static void random_spot(struct lp_game *g, const struct lp_pet *p, int *x, int *y) {
+    if (lp_aquarium(g)) { /* anywhere in the tank, mostly not too far */
+        int here = PX(p->x) + g->cam, there = here;
+        for (int tries = 0; tries < 12; tries++) {
+            there = between(g, 18, TANK_W - 18);
+            int far = iabs(there - here);
+            if (far >= 24 && (far <= 110 || chance(g, 15))) {
+                break;
+            }
+        }
+        *x = there - g->cam;
+        *y = between(g, PET_MIN_Y + 4, 112);
+        return;
+    }
     int mine = PX(p->x) >= LP_SCREEN_W;
     int crowd = 0;
     for (int i = 0; i < LP_MAX_PETS; i++) {
@@ -414,8 +563,8 @@ static void bounce_axis(int16_t *pos, int16_t *vel, int lo, int hi) {
 }
 
 static void prop_step(struct lp_game *g) {
-    int lo = g->linked ? 3 : g->side * LP_SCREEN_W + 3;
-    int hi = g->linked ? 2 * LP_SCREEN_W - 4 : g->side * LP_SCREEN_W + 28;
+    int lo, hi;
+    prop_range(g, &lo, &hi);
 
     switch (g->prop) {
     case LP_BALL:
@@ -1181,7 +1330,7 @@ static void game_step(struct lp_game *g) {
 
 /* Everybody has a bed, but best friends pile up in one. */
 static void sleep_spot(struct lp_game *g, int slot, int *x, int *y) {
-    bed_spot(slot, g->side, g->linked, x, y);
+    bed_of(g, slot, x, y);
     for (int i = 0; i < slot; i++) {
         uint8_t a = g->pet[i].species, b = g->pet[slot].species;
         if (has(g, i) && a != b && *bond(g, a, b) >= FRIENDS + 2) {
@@ -1296,10 +1445,15 @@ static void built(struct lp_game *g, struct lp_pet *p) {
 
 /* ---------- deeds ---------- */
 
+static void visitor_at(const struct lp_game *g, int *x, int *y) {
+    lp_visit_spot(g->back.visitor, g->visit_t, g->back.aim, x, y);
+    *x += g->anchor - g->cam;
+}
+
 /* Saying hello to whoever is passing by, or running away from it. */
 static bool visit(struct lp_game *g, struct lp_pet *p) {
     int x, y;
-    lp_visit_spot(g->back.visitor, g->visit_t, g->back.aim, &x, &y);
+    visitor_at(g, &x, &y);
     switch (g->back.visitor) {
     case LP_NOBODY:
         return false;
@@ -1423,7 +1577,7 @@ static bool habit(struct lp_game *g, struct lp_pet *p) {
         start(p, LP_SHOUT, 20);
         return true;
     case LP_BETTA: /* another row of bubbles for the nest */
-        walk_to(g, p, screen_x(g, 1, 16), 44, false, G_BUILD);
+        walk_to(g, p, TANK_NEST - g->cam, 44, false, G_BUILD);
         return true;
     default:
         return false;
@@ -1535,8 +1689,8 @@ static bool do_deed(struct lp_game *g, struct lp_pet *p, int deed) {
         start(p, LP_SIT, (uint16_t)between(g, 20, 40));
         return true;
     case D_LOAF:
-        if (fish) { /* a rest on the broad leaf */
-            bed_spot(0, g->side, g->linked, &x, &y);
+        if (fish) { /* a rest on a broad leaf */
+            bed_of(g, slot_of(g, p), &x, &y);
             walk_to(g, p, x, y, false, G_DOZE);
         } else {
             start(p, LP_LOAF, (uint16_t)between(g, 40, 110));
@@ -1554,6 +1708,9 @@ static bool do_deed(struct lp_game *g, struct lp_pet *p, int deed) {
         }
         if (g->prop == LP_NO_PROP) {
             random_spot(g, p, &x, &y);
+            if (fish) { /* where it can see it */
+                x = PX(p->x) + (chance(g, 50) ? 30 : -30);
+            }
             spawn_ball(g, x, y);
         }
         p->look = LP_LOOK_DOWN;
@@ -1621,7 +1778,7 @@ static void choose(struct lp_game *g, struct lp_pet *p) {
         return;
     }
     /* do not settle down on the gap between the two screens */
-    if (g->linked && iabs(PX(p->x) - LP_SCREEN_W) < 10) {
+    if (!lp_aquarium(g) && g->linked && iabs(PX(p->x) - LP_SCREEN_W) < 10) {
         walk_to(g, p, PX(p->x) < LP_SCREEN_W ? 18 : 46, PX(p->y), false, G_IDLE);
         return;
     }
@@ -1631,7 +1788,7 @@ static void choose(struct lp_game *g, struct lp_pet *p) {
         if (p->species == LP_CAPY || chance(g, 35)) { /* right here */
             start(p, LP_DOZE, 400);
         } else {
-            bed_spot(slot_of(g, p), g->side, g->linked, &x, &y);
+            bed_of(g, slot_of(g, p), &x, &y);
             walk_to(g, p, x, y, false, G_DOZE);
         }
         return;
@@ -1864,6 +2021,9 @@ static void arrive(struct lp_game *g, struct lp_pet *p) {
  * ========================================================================= */
 
 static void walk_step(struct lp_game *g, struct lp_pet *p) {
+    if (p->goal == G_TRIP) {
+        return; /* trip_step() moves it */
+    }
     bool run = p->action != LP_WALK;
     int lo, hi;
     x_range(g, &lo, &hi);
@@ -2276,7 +2436,7 @@ static void action_step(struct lp_game *g, struct lp_pet *p) {
             built(g, p);
         } else if (p->goal == G_DIG && p->carry == LP_BONE) { /* nobody will find it here */
             g->bone = true;
-            g->bone_x = (uint8_t)edge_x(g, PX(p->x));
+            g->bone_x = (int16_t)edge_x(g, PX(p->x));
             g->bone_y = (uint8_t)PX(p->y);
             p->carry = LP_NO_CARRY;
             start(p, LP_HAPPY, 12);
@@ -2325,7 +2485,7 @@ static void watch(struct lp_game *g, struct lp_pet *p) {
     }
     if (g->prop == LP_NO_PROP && g->back.visitor != LP_NOBODY && p->emote_t == 0) {
         int x, y; /* a stranger! */
-        lp_visit_spot(g->back.visitor, g->visit_t, g->back.aim, &x, &y);
+        visitor_at(g, &x, &y);
         if (x > -4 && x < 2 * LP_SCREEN_W + 4) {
             int dx = x - PX(p->x);
             p->look = iabs(dx) > 8 ? (dx < 0 ? LP_LOOK_LEFT : LP_LOOK_RIGHT)
@@ -2489,7 +2649,7 @@ static void typing(struct lp_game *g, const struct lp_input *in) {
         }
     }
 
-    if (g->session == 0) {
+    if (g->session == 0 || g->trip) { /* on an outing nobody types along */
         return;
     }
     g->session--;
@@ -2525,6 +2685,9 @@ static void typing(struct lp_game *g, const struct lp_input *in) {
 
 /* Somebody who can show how it feels about the keyboard. */
 static struct lp_pet *attentive(struct lp_game *g) {
+    if (g->trip) {
+        return NULL;
+    }
     for (int pass = 0; pass < 2; pass++) {
         for (int i = 0; i < LP_MAX_PETS; i++) {
             struct lp_pet *p = &g->pet[i];
@@ -2613,6 +2776,9 @@ static void everybody(struct lp_game *g, uint8_t action, uint16_t ticks, uint8_t
 }
 
 static void react(struct lp_game *g, int work) {
+    if (g->trip) {
+        return;
+    }
     if (work == LP_WORK_LOUDER) {
         g->loud = (uint16_t)imin(120, g->loud + 12);
         if (g->loud > 70) { /* ouch, too loud! */
@@ -2669,6 +2835,12 @@ static void react(struct lp_game *g, int work) {
         break;
     case LP_WORK_CUT: /* gone - and somewhere else */
         random_spot(g, p, &x, &y);
+        if (lp_aquarium(g) && g->linked) { /* on the other screen, in front of the camera */
+            x = PX(p->x) < LP_SCREEN_W ? LP_SCREEN_W + 16 : 16;
+            g->frame = x > LP_SCREEN_W;
+        } else if (lp_aquarium(g)) {
+            x = PX(p->x);
+        }
         p->x = Q(x);
         p->y = Q(y);
         emote(p, LP_BANG, 12);
@@ -2722,7 +2894,7 @@ static void work_step(struct lp_game *g, const struct lp_input *in) {
         return;
     }
     /* you are on fire: they drop everything and race along */
-    if (g->speed > FAST_TYPING && g->race_cool == 0 && !g->seek) {
+    if (g->speed > FAST_TYPING && g->race_cool == 0 && !g->seek && !g->trip) {
         struct lp_pet *first = NULL;
         int runners = 0;
         for (int i = 0; i < LP_MAX_PETS; i++) {
@@ -2743,7 +2915,8 @@ static void work_step(struct lp_game *g, const struct lp_input *in) {
     /* no break for ages: they show you how to stretch */
     if (g->calm_ticks >= BREAK_TICKS) {
         g->work_run = 0;
-    } else if (g->typed_before && ++g->work_run >= STRETCH_AFTER && !typing_now(g)) {
+    } else if (g->typed_before && ++g->work_run >= STRETCH_AFTER && !typing_now(g) &&
+               !g->trip) {
         g->work_run = STRETCH_AFTER - STRETCH_AGAIN;
         everybody(g, LP_STRETCH, 40, LP_NO_EMOTE);
     }
@@ -2823,7 +2996,7 @@ static void wardrobe_step(struct lp_game *g) {
             p->extra = 0; /* itself again */
         }
     }
-    if (g->gift == LP_BARE || g->clock % 20 != 0 || lp_aquarium(g)) {
+    if (g->gift == LP_BARE || g->clock % 20 != 0 || g->trip || lp_aquarium(g)) {
         if (g->gift != LP_BARE && lp_aquarium(g)) { /* no wrapping paper under water */
             for (int i = 0; i < LP_MAX_PETS; i++) {
                 if (has(g, i)) {
@@ -2854,6 +3027,227 @@ static void wardrobe_step(struct lp_game *g) {
     }
 }
 
+/* =========================================================================
+ *  Outings: now and then the whole group sets off to another place. They march
+ *  in a column and the camera goes with them; somebody usually notices late and
+ *  has to run.
+ * ========================================================================= */
+
+enum { TRIP_NONE, TRIP_GATHER, TRIP_MARCH };
+
+#define LATE_TICKS 70 /* the last one notices when it is nearly out of sight, or by now */
+
+/* The column: the leader on the screen in front, the others behind it. */
+static void column_spot(const struct lp_game *g, int place, int *x, int *y) {
+    static const uint8_t rows[LP_MAX_PETS] = {84, 72, 106}, alone[LP_MAX_PETS] = {62, 90, 118};
+    if (g->linked) {
+        bool front = place == 0;
+        *x = front == (g->trip_dir > 0) ? LP_SCREEN_W + 14 : 18;
+        *y = rows[place];
+    } else {
+        *x = g->side * LP_SCREEN_W + 16;
+        *y = alone[place];
+    }
+}
+
+static void stop_trip(struct lp_game *g) {
+    if (g->trip == TRIP_NONE) {
+        return;
+    }
+    g->trip = TRIP_NONE;
+    for (int i = 0; i < LP_MAX_PETS; i++) {
+        struct lp_pet *p = &g->pet[i];
+        if (has(g, i) && p->in_game) {
+            p->in_game = false;
+            p->goal = G_IDLE;
+            p->z = 0;
+            start(p, LP_IDLE, (uint16_t)between(g, 4, 16));
+        }
+    }
+    lp_world_place(g, g->trip_to);
+}
+
+/* Where to? The neighbours first, and what was not seen for long. */
+static int next_place(struct lp_game *g) {
+    uint8_t weight[LP_PLACE_COUNT];
+    int here = lp_place_origin(g->back.place);
+    for (int i = 0; i < LP_PLACE_COUNT; i++) {
+        int far = iabs(lp_place_origin((uint8_t)i) - here) / PLACE_STEP;
+        weight[i] = far == 0 ? 0 : far == 1 ? 3 : 1;
+    }
+    return lp_pick_fresh(g, weight, g->been, LP_PLACE_COUNT, 36000);
+}
+
+/* How far a pet is from falling out of the window at the back. */
+static int edge_lead(const struct lp_game *g, const struct lp_pet *p) {
+    int left = g->linked ? 0 : g->side * LP_SCREEN_W;
+    int right = left + (g->linked ? 2 * LP_SCREEN_W : LP_SCREEN_W) - 1;
+    return g->trip_dir > 0 ? PX(p->x) - left : right - PX(p->x);
+}
+
+static bool start_trip(struct lp_game *g, int to) {
+    if (g->trip || g->nap || lp_aquarium(g) || g->calm_ticks >= SLEEP_TICKS - 600 || to < 0 ||
+        to >= LP_PLACE_COUNT || to == g->back.place) {
+        return false;
+    }
+    end_game(g, false);
+    stop_seek(g);
+    if (g->prop != LP_CRITTER) { /* a butterfly may come along */
+        drop_prop(g);
+    }
+    g->lifted = 0;
+    g->trip = TRIP_GATHER;
+    g->trip_to = (uint8_t)to;
+    g->trip_t = 0;
+    g->trip_dir = lp_place_origin((uint8_t)to) > g->cam ? 1 : -1;
+    g->cam_acc = 0;
+    g->marchers = 0;
+    int first = rndn(g, LP_MAX_PETS);
+    for (int k = 0; k < LP_MAX_PETS; k++) {
+        int i = (first + k) % LP_MAX_PETS;
+        if (!has(g, i)) {
+            continue;
+        }
+        struct lp_pet *p = &g->pet[i];
+        int place = g->marchers++, x, y;
+        g->column[place] = (uint8_t)i;
+        wake(p);
+        release(g, p);
+        tidy(g, p);
+        p->in_game = true;
+        column_spot(g, place, &x, &y);
+        if (p->action == LP_SPECIAL) { /* hop out of the toy first */
+            p->y = (int16_t)imin(p->y + Q(28), Q(PET_MAX_Y - 5));
+        }
+        walk_to(g, p, x, y, false, G_TRIP);
+        emote(p, place == 0 ? LP_BANG : LP_NOTE, 14);
+    }
+    /* a slow-coach, unless there is nobody to run after: the one at the back */
+    g->late = g->marchers > 1 && chance(g, 65) ? g->marchers : 0;
+    if (g->late) {
+        int last = g->late - 1;
+        for (int k = 1; k < last; k++) {
+            if (edge_lead(g, &g->pet[g->column[k]]) < edge_lead(g, &g->pet[g->column[last]])) {
+                uint8_t swap = g->column[k];
+                g->column[k] = g->column[last];
+                g->column[last] = swap;
+            }
+        }
+        struct lp_pet *p = &g->pet[g->column[last]];
+        p->emote_t = 0;
+        start(p, chance(g, 50) ? LP_GROOM : LP_IDLE, 400);
+    }
+    return true;
+}
+
+/* One pet of the column: keep up with the camera, or catch up. */
+static void march(struct lp_game *g, struct lp_pet *p, int place, int pace) {
+    int x, y;
+    column_spot(g, place, &x, &y);
+    int dx = Q(x) - p->x, dy = Q(y) - p->y;
+    bool behind = iabs(dx) > Q(6);
+    uint8_t gait = !behind ? LP_WALK : p->species == LP_PENGUIN ? LP_SLIDE : LP_RUN;
+    if (p->action != gait) {
+        start(p, gait, 400);
+    }
+    int most = pace + (behind ? 34 : 12);
+    p->x = (int16_t)(p->x + iclamp(dx, -most, most));
+    p->y = (int16_t)(p->y + iclamp(dy, -14, 14));
+    if (g->trip == TRIP_MARCH || iabs(dx) > Q(2)) {
+        p->facing = g->trip == TRIP_MARCH ? (g->trip_dir > 0 ? LP_RIGHT : LP_LEFT)
+                                          : (dx > 0 ? LP_RIGHT : LP_LEFT);
+    }
+    if (p->species == LP_FROG || p->species == LP_BUNNY) { /* these hop along */
+        p->z = arc(p->t % 7, 6, behind ? 9 : 6);
+    }
+    if (p->emote_t == 0 && rndn(g, 90) == 0) { /* in high spirits */
+        emote(p, chance(g, 70) ? LP_NOTE : LP_HEART, 14);
+    }
+}
+
+static void trip_step(struct lp_game *g) {
+    if (g->trip == TRIP_NONE) {
+        if (g->place_t > 0 || lp_aquarium(g) || g->game != S_NONE || g->seek || g->session > 0 ||
+            g->back.visitor != LP_NOBODY || g->prop == LP_LASER) {
+            return;
+        }
+        for (int i = 0; i < LP_MAX_PETS; i++) { /* let them finish first */
+            if (has(g, i) && !free_to_play(g, &g->pet[i])) {
+                return;
+            }
+        }
+        int to = g->trip_wish ? g->trip_wish - 1 : next_place(g);
+        g->trip_wish = 0;
+        if (!start_trip(g, to)) {
+            g->place_t = 1800;
+        }
+        return;
+    }
+
+    g->trip_t++;
+    int target = lp_place_origin(g->trip_to), left = iabs(target - g->cam), pace = 0;
+    if (g->trip == TRIP_GATHER) {
+        const struct lp_pet *lead = &g->pet[g->column[0]];
+        int x, y;
+        column_spot(g, 0, &x, &y);
+        if ((g->trip_t > 10 && iabs(PX(lead->x) - x) < 4) || g->trip_t > 60) {
+            g->trip = TRIP_MARCH;
+            g->trip_t = 0;
+        }
+    } else { /* sets off gently and slows down before it arrives */
+        pace = imin(imin(4 + g->trip_t, 27), 5 + left * 2);
+        g->cam_acc = (int16_t)(g->cam_acc + pace);
+        int by = imin(g->cam_acc / 16, left);
+        g->cam_acc = (int16_t)(g->cam_acc % 16);
+        scroll(g, by * g->trip_dir);
+        left -= by;
+        if (g->back.place != g->trip_to && left < PLACE_STEP / 2) {
+            g->back.place = g->trip_to; /* that is where they are now */
+            if (g->trip_to == LP_BEACH && g->back.weather == LP_SNOW) {
+                lp_world_weather(g, LP_CLEAR);
+            }
+        }
+    }
+
+    for (int k = 0; k < g->marchers; k++) {
+        struct lp_pet *p = &g->pet[g->column[k]];
+        if (!has(g, g->column[k])) {
+            continue;
+        }
+        if (k + 1 == g->late) {
+            if (g->trip == TRIP_GATHER || (edge_lead(g, p) > -12 && g->trip_t < LATE_TICKS)) {
+                continue; /* still busy with something else */
+            }
+            g->late = 0; /* hey, wait for me! */
+            emote(p, LP_BANG, 18);
+            p->goal = G_TRIP;
+        }
+        march(g, p, k, pace);
+    }
+
+    if (g->trip == TRIP_MARCH && left == 0) {
+        bool all_here = true;
+        for (int k = 0; k < g->marchers; k++) {
+            int x, y;
+            column_spot(g, k, &x, &y);
+            all_here &= iabs(PX(g->pet[g->column[k]].x) - x) < 8;
+        }
+        if (!all_here && g->trip_t < 400) {
+            return;
+        }
+        struct lp_pet *lead = &g->pet[g->column[0]];
+        stop_trip(g);
+        emote(lead, LP_HEART, 18);
+        start(lead, LP_HAPPY, 18);
+        have_fun(g, 4);
+        if (g->later) { /* what you asked for on the way */
+            uint8_t command = g->later - 1;
+            g->later = 0;
+            lp_game_command(g, command);
+        }
+    }
+}
+
 static int find(const struct lp_game *g, uint8_t species);
 static void add_pet(struct lp_game *g, uint8_t species);
 
@@ -2866,7 +3260,7 @@ static void guests_step(struct lp_game *g) {
         g->swap_t--;
         return;
     }
-    if (g->game != S_NONE || g->seek || g->back.visitor != LP_NOBODY) {
+    if (g->game != S_NONE || g->seek || g->trip || g->back.visitor != LP_NOBODY) {
         return;
     }
     int n = pet_count(g);
@@ -2947,7 +3341,7 @@ static void seek_you_step(struct lp_game *g, const struct lp_input *in) {
     }
     if (g->seek_t == 18 && chance(g, 50)) { /* while both bushes rustle it may change sides */
         p->x = (int16_t)(Q(2 * LP_SCREEN_W) - p->x);
-        g->back.mark_x = (uint8_t)(2 * LP_SCREEN_W - g->back.mark_x);
+        g->back.mark_x = (int16_t)(2 * LP_SCREEN_W - g->back.mark_x);
     }
     /* now and then the tips of its ears show */
     p->look = g->seek_t > 40 && g->seek_t % 50 < 6 ? LP_LOOK_UP : LP_AHEAD;
@@ -3003,9 +3397,15 @@ static void set_linked(struct lp_game *g, bool linked) {
     int lo, hi;
     end_game(g, false);
     stop_seek(g);
+    stop_trip(g);
     drop_prop(g);
     g->lifted = 0;
     g->linked = linked;
+    if (lp_aquarium(g)) { /* both halves can look at different ends of the tank */
+        int from, to;
+        tank_range(g, &from, &to);
+        scroll(g, iclamp(g->cam, from, to) - g->cam);
+    }
     x_range(g, &lo, &hi);
     for (int i = 0; i < LP_MAX_PETS; i++) {
         struct lp_pet *p = &g->pet[i];
@@ -3106,6 +3506,7 @@ static void remove_pet(struct lp_game *g, int slot) {
 }
 
 static void add_pet(struct lp_game *g, uint8_t species) {
+    bool was_wet = lp_aquarium(g);
     /* the betta is never kept with others: it empties the meadow, and anyone
      * else arriving drains the water again */
     for (int i = 0; i < LP_MAX_PETS; i++) {
@@ -3148,6 +3549,9 @@ static void add_pet(struct lp_game *g, uint8_t species) {
         p->y = Q(y);
     }
     g->present |= (uint8_t)(1u << slot);
+    if (lp_aquarium(g) != was_wet) {
+        reset_camera(g);
+    }
     emote(p, LP_HEART, 16);
     start(p, LP_HAPPY, 14);
 }
@@ -3159,8 +3563,10 @@ static void publish(struct lp_game *g) {
     w->paws = g->paws;
     w->prop = g->prop;
     w->prop_x = w->prop_y = w->prop_z = w->prop_frame = 0;
-    if (g->prop != LP_NO_PROP) {
-        w->prop_x = (uint8_t)iclamp(PX(g->prop_x), 0, 63);
+    if (PX(g->prop_x) < -32 || PX(g->prop_x) > 95) {
+        w->prop = LP_NO_PROP; /* far out of sight */
+    } else if (g->prop != LP_NO_PROP) {
+        w->prop_x = (int8_t)PX(g->prop_x);
         w->prop_y = (uint8_t)iclamp(PX(g->prop_y), 0, 127);
         w->prop_z = (uint8_t)(iclamp(PX(g->prop_z), 0, 30) & ~1);
         if (g->prop == LP_BALL) {
@@ -3180,6 +3586,9 @@ static void publish(struct lp_game *g) {
     g->back.energy = (uint8_t)(vigor / imax(1, pet_count(g)));
     g->back.mood = g->mood;
     g->scene.back = g->back;
+    g->scene.back.mark_x = (int16_t)(g->back.mark != LP_NO_MARK ? g->back.mark_x + g->cam : 0);
+    w->cam = g->cam;
+    w->anchor = g->anchor;
 
     for (int i = 0; i < LP_MAX_PETS; i++) {
         const struct lp_pet *p = &g->pet[i];
@@ -3196,7 +3605,7 @@ static void publish(struct lp_game *g) {
         s->facing = p->facing;
         /* resting poses animate from the screen's own clock: nothing to stream */
         s->t = still ? 0 : (uint8_t)(p->t & 63);
-        s->x = (uint8_t)iclamp(PX(p->x), 0, 63);
+        s->x = (int8_t)iclamp(PX(p->x), -32, 95);
         s->y = (uint8_t)iclamp(PX(p->y), 0, 127);
         s->z = (uint8_t)iclamp(p->z, 0, 31);
         s->look = p->look;
@@ -3223,6 +3632,7 @@ static void publish(struct lp_game *g) {
 void lp_game_restore(struct lp_game *g, const uint8_t *species, int count) {
     end_game(g, false);
     stop_seek(g);
+    stop_trip(g);
     drop_prop(g);
     g->present = 0;
     g->typist = 0;
@@ -3241,6 +3651,7 @@ void lp_game_restore(struct lp_game *g, const uint8_t *species, int count) {
     if (!g->present) {
         add_pet(g, LP_CAT);
     }
+    reset_camera(g);
     publish(g);
 }
 
@@ -3278,6 +3689,11 @@ void lp_game_adopt(struct lp_game *g, const struct lp_scene *scene) {
     g->back.hour = scene->back.hour;
     g->back.garden = scene->back.garden;
     g->back.visitor = LP_NOBODY;
+    if (lp_aquarium(g)) { /* where the fish was last seen */
+        int lo, hi;
+        tank_range(g, &lo, &hi);
+        g->cam = (int16_t)iclamp(scene->world.cam, lo, hi);
+    }
     g->hold = scene->world.hold != 0;
     publish(g);
 }
@@ -3401,7 +3817,7 @@ static void toggle_pet(struct lp_game *g, uint8_t species) {
 }
 
 static void laser_move(struct lp_game *g, int dx, int dy) {
-    if (dx == 0 && dy == 0) {
+    if ((dx == 0 && dy == 0) || g->trip) {
         return;
     }
     if (g->prop != LP_LASER) {
@@ -3412,7 +3828,7 @@ static void laser_move(struct lp_game *g, int dx, int dy) {
         g->prop_y = Q(64);
     }
     g->prop_life = LASER_TICKS;
-    int lo = g->linked ? 3 : g->side * LP_SCREEN_W + 3;
+    int lo = g->linked ? 3 : g->side * LP_SCREEN_W + 3; /* always in view */
     int hi = g->linked ? 2 * LP_SCREEN_W - 4 : g->side * LP_SCREEN_W + 28;
     g->prop_x = Q(iclamp(PX(g->prop_x) + dx, lo, hi));
     g->prop_y = Q(iclamp(PX(g->prop_y) + dy, 20, 122));
@@ -3479,10 +3895,22 @@ static void surprise(struct lp_game *g) {
                 }
             }
             return;
-        default:
-            lp_world_place(g, (uint8_t)((g->back.place + (wet ? 1 : between(g, 1, 3))) %
-                                        LP_PLACE_COUNT));
-            return;
+        default: /* an outing, or a long swim to the other end */
+            if (wet) {
+                for (int i = 0; i < LP_MAX_PETS; i++) {
+                    struct lp_pet *p = &g->pet[i];
+                    if (has(g, i)) {
+                        int far = PX(p->x) + g->cam < TANK_W / 2 ? TANK_W - 30 : 30;
+                        emote(p, LP_STAR, 14);
+                        walk_to(g, p, far - g->cam, between(g, 50, 96), true, G_IDLE);
+                    }
+                }
+                return;
+            }
+            if (start_trip(g, next_place(g))) {
+                return;
+            }
+            break;
         }
     }
 }
@@ -3493,6 +3921,14 @@ void lp_game_command(struct lp_game *g, uint8_t command) {
     }
     if (command == LP_CMD_STATUS) {
         g->status = !g->status;
+        publish(g);
+        return;
+    }
+
+    if (g->trip) { /* they will do it as soon as they are there */
+        g->later = (uint8_t)(command + 1);
+        g->status = false;
+        emote(&g->pet[g->column[0]], LP_BANG, 10);
         publish(g);
         return;
     }
@@ -3706,7 +4142,7 @@ void lp_game_step(struct lp_game *g, const struct lp_input *in) {
     status_step(g, in);
     laser_move(g, ((in->steer >> 3) & 1) * 4 - ((in->steer >> 2) & 1) * 4,
                ((in->steer >> 1) & 1) * 4 - (in->steer & 1) * 4);
-    if (in->dial_x || in->dial_y) {
+    if ((in->dial_x || in->dial_y) && !g->trip) {
         if (g->prop != LP_LASER) {
             end_game(g, false);
             stop_seek(g);
@@ -3728,6 +4164,7 @@ void lp_game_step(struct lp_game *g, const struct lp_input *in) {
     wardrobe_step(g);
     guests_step(g);
     seek_you_step(g, in);
+    trip_step(g);
     prop_step(g);
     game_step(g);
 
@@ -3749,6 +4186,7 @@ void lp_game_step(struct lp_game *g, const struct lp_input *in) {
     if (g->clock % 11 == 0 && !sleepy) {
         make_room(g);
     }
+    camera_step(g);
     needs_step(g);
 
     g->paws = (uint8_t)((in->keys_left ? 1 : 0) | (in->keys_right ? 2 : 0));
@@ -3764,7 +4202,7 @@ void lp_game_step(struct lp_game *g, const struct lp_input *in) {
     F(action, 5, 0)                                                                                \
     F(facing, 2, 0)                                                                                \
     F(t, 6, 0)                                                                                     \
-    F(x, 6, 0)                                                                                     \
+    F(x, 7, 0)                                                                                     \
     F(y, 7, 0)                                                                                     \
     F(z, 5, 0)                                                                                     \
     F(look, 3, 0)                                                                                  \
@@ -3777,7 +4215,7 @@ void lp_game_step(struct lp_game *g, const struct lp_input *in) {
     F(present, 3, 0)                                                                               \
     F(paws, 2, 0)                                                                                  \
     F(prop, 3, 0)                                                                                  \
-    F(prop_x, 6, 0)                                                                                \
+    F(prop_x, 7, 0)                                                                                \
     F(prop_y, 7, 0)                                                                                \
     F(prop_z, 4, 1)                                                                                \
     F(prop_frame, 2, 0)                                                                            \
@@ -3785,7 +4223,9 @@ void lp_game_step(struct lp_game *g, const struct lp_input *in) {
     F(nap, 1, 0)                                                                                   \
     F(twin, 2, 0)                                                                                  \
     F(flash, 1, 0)                                                                                 \
-    F(hold, 1, 0)
+    F(hold, 1, 0)                                                                                  \
+    F(cam, 9, 0)                                                                                   \
+    F(anchor, 9, 0)
 
 #define BACK_FIELDS(F)                                                                             \
     F(place, 2, 0)                                                                                 \
@@ -3796,7 +4236,7 @@ void lp_game_step(struct lp_game *g, const struct lp_input *in) {
     F(visit_t, 8, 0)                                                                               \
     F(aim, 2, 0)                                                                                   \
     F(mark, 4, 0)                                                                                  \
-    F(mark_x, 6, 0)                                                                                \
+    F(mark_x, 9, 0)                                                                                \
     F(mark_y, 7, 0)                                                                                \
     F(energy, 5, 2)                                                                                \
     F(mood, 5, 2)
@@ -3814,7 +4254,7 @@ _Static_assert(LP_ACTION_COUNT <= 32 && LP_EMOTE_COUNT <= 16 && LP_WEAR_COUNT <=
     v |= (uint64_t)((from->field >> (shift)) & ((1u << (bits)) - 1u)) << at;                       \
     at += (bits);
 #define GET(field, bits, shift)                                                                    \
-    to->field = (uint8_t)(((v >> at) & ((1u << (bits)) - 1u)) << (shift));                         \
+    to->field = (uint16_t)(((v >> at) & ((1u << (bits)) - 1u)) << (shift));                        \
     at += (bits);
 
 void lp_scene_pack(const struct lp_scene *scene, int kind, uint32_t *first, uint32_t *second) {
@@ -3836,6 +4276,11 @@ void lp_scene_pack(const struct lp_scene *scene, int kind, uint32_t *first, uint
     *second = (uint32_t)(v >> 29);
 }
 
+_Static_assert(LAND_W <= 512 && TANK_W <= 512, "nine bits for the camera");
+
+/* seven bits for -32..95 */
+static int8_t window_x(int raw) { return (int8_t)((raw & 127) > 95 ? (raw & 127) - 128 : raw & 127); }
+
 int lp_packet_kind(uint32_t first, uint32_t second) {
     if (!(first & LP_PACKET_MARK)) {
         return -1;
@@ -3854,12 +4299,14 @@ int lp_scene_unpack(struct lp_scene *scene, uint32_t first, uint32_t second) {
     if (kind == LP_PACKET_WORLD) {
         struct lp_world *to = &scene->world;
         WORLD_FIELDS(GET)
+        to->prop_x = window_x(to->prop_x);
     } else if (kind == LP_PACKET_BACK) {
         struct lp_back *to = &scene->back;
         BACK_FIELDS(GET)
     } else {
         struct lp_pose *to = &scene->pet[kind];
         PET_FIELDS(GET)
+        to->x = window_x(to->x);
         if (to->species >= LP_SPECIES_COUNT) {
             to->species = LP_CAT;
         }
