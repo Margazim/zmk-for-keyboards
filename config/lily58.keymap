@@ -85,6 +85,14 @@
             tap-ms = <40>;
             bindings = <&kp LS(GRAVE)>, <&kp SPACE>;
         };
+
+        caret_char: caret_char {
+            compatible = "zmk,behavior-macro";
+            #binding-cells = <0>;
+            wait-ms = <40>;
+            tap-ms = <40>;
+            bindings = <&kp LS(N6)>, <&kp SPACE>;
+        };
     };
 
     behaviors {
@@ -139,6 +147,8 @@
     keymap {
         compatible = "zmk,keymap";
 
+        // Change the keys with Tastatur-Editor.cmd, or here; then run
+        // python config/keymap_editor.py --sync for the page.
         // US-International host layout; the visible Y/Z keycaps are intentionally
         // arranged QWERTZ, so keep Z above and Y on the bottom row.
         base_layer: base {

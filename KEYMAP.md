@@ -1,6 +1,17 @@
 # Lily58
 
-Die interaktive Grafik zeigt die Tasten beider Hälften und alle vier Ebenen: [Tastenbelegung und OLED-Vorschau öffnen](config/lily58-guide.html).
+Alle Tasten, Ebenen und die Displays zeigt die Seite [Tastenbelegung und OLED-Vorschau](config/lily58-guide.html).
+
+## Tasten ändern
+
+1. **`Tastatur-Editor.cmd`** im Projektordner doppelklicken. Die Seite öffnet sich im Browser; das schwarze Fenster offen lassen.
+2. Ebene wählen und auf eine Taste oder einen Drehregler klicken.
+3. Im Menü suchen (`ä`, `Klammer`, `Kopieren`, `Katze` …) oder einen Reiter wählen. Das Spiel hat einen eigenen. Mit „Zusätzlich gedrückt“ entstehen Kombinationen wie Strg+Umschalt+K.
+4. **Zu GitHub pushen** drücken. Die Seite meldet, wenn die Firmware fertig ist, und verlinkt sie.
+
+Bis zum Push sind die Änderungen nur ein Entwurf im Browser. Gepusht wird ausschließlich die Keymap, mit dem Git-Zugang dieses PCs; die Seite ist nur von diesem PC aus erreichbar. Für geänderte Tasten genügt es, die linke Hälfte zu flashen, wenn die rechte schon auf dem letzten Stand ist.
+
+Tasten, die früher in ZMK Studio geändert wurden, verdecken die neue Belegung, bis sie dort zurückgesetzt werden. Wer `config/lily58.keymap` von Hand ändert, aktualisiert die Seite mit `python config/keymap_editor.py --sync`.
 
 ## Ebenen
 
