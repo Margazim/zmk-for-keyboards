@@ -358,7 +358,7 @@ static void shades(const struct lp_pose *s, const struct look_def *d, int hx, in
 /* What it has in its mouth or paws, next to (x, y). */
 static void held(const struct lp_pose *s, int x, int y) {
     static const struct lp_sprite *const things[] = {NULL, &snack_bone, &h_flower, &h_coin,
-                                                     &h_stick};
+                                                     &h_stick, &h_lens, &h_cup, &h_bucket};
     if (s->carry > 0 && s->carry < sizeof(things) / sizeof(things[0])) {
         const struct lp_sprite *t = things[s->carry];
         part(t, x - width(t) / 2, y, false);
@@ -1504,6 +1504,12 @@ static void pet_fx(struct lp_fx *fx, const struct lp_scene *scene, const struct 
         int side = s->species == LP_BETTA ? (s->facing == LP_LEFT ? -15 : 15) : ((clock % 10) ? 8 : -8);
         particle(fx, P_BUBBLE, s->x + side, s->y - 14, (clock % 15) ? 0 : 1, -1, 22);
     }
+    if (s->action == LP_WAVE && s->carry == LP_BUCKET && s->t >= 3) { /* a good splash */
+        int ahead = b->mark_x - scene->world.cam > s->x ? 1 : -1;
+        for (int i = 0; i < 3; i++) {
+            particle(fx, P_CRUMB, s->x + ahead * 9, s->y - 9 - i * 2, ahead * (2 + (i & 1)), -2, 6);
+        }
+    }
     if (s->action == LP_SHOUT && (clock % 4) == 0) {
         particle(fx, P_SPARK, s->x + 15, s->y - 15, 2, (int)(clock % 3) - 1, 4);
     }
@@ -1614,6 +1620,13 @@ void lp_fx_step(struct lp_fx *fx, const struct lp_scene *scene) {
          b->mark == LP_SNOWMAN || b->mark == LP_CASTLE || b->mark == LP_BUSH)) {
         sparkle(fx, b->mark_x - w->cam, b->mark_y - 6, 8);
     }
+    if (fx->primed && b->mark == LP_BLAZE_3 && fx->mark != LP_BLAZE_3) {
+        fx->strike = 7; /* lightning */
+    } else if (b->mark < fx->mark && fx->mark >= LP_BLAZE_1 && fx->mark <= LP_BLAZE_3) {
+        spray(fx, b->mark_x - w->cam, b->mark_y - 8, 9); /* hiss */
+    }
+    fx->strike -= fx->strike > 0;
+    fx->close_t = w->close ? (uint8_t)imin(fx->close_t + 1, 200) : 0;
     fx->mark = b->mark;
     fx->present = w->present;
     fx->prop = w->prop;
@@ -1978,6 +1991,58 @@ static void leaf_bed(struct canvas *c, int x, int y) {
     }
 }
 
+/* Half as big: two by two pixels become one. Dark ones win, that saves the eyes. */
+static bool half_size;
+
+static void shrink(void) {
+    static uint8_t small[PH][PW];
+    for (int y = 0; y < PH; y++) {
+        for (int x = 0; x < PW; x++) {
+            int lit = 0, dark = 0;
+            for (int k = 0; k < 4; k++) {
+                uint8_t v = get(AX + (x - AX) * 2 + (k & 1), AY + (y - AY) * 2 - (k >> 1));
+                lit += v == LIT;
+                dark += v == DARK;
+            }
+            small[y][x] = lit + dark < 2 ? CLEAR : lit >= 2 && dark < 3 ? LIT : DARK;
+        }
+    }
+    for (int y = 0; y < PH; y++) {
+        for (int x = 0; x < PW; x++) {
+            pet_buf[y][x] = small[y][x];
+        }
+    }
+}
+
+/* Nose to the glass: twice as big, only the middle fits. */
+static void close_up(struct canvas *c, const struct lp_pose *pose, int middle, int up, uint32_t clock) {
+    struct lp_pose s = *pose;
+    s.action = LP_SIT;
+    s.facing = lp_in_profile(s.species) ? LP_RIGHT : LP_DOWN;
+    s.carry = LP_NO_CARRY;
+    s.look = (clock / 9) % 4 == 1 ? LP_LOOK_LEFT : (clock / 9) % 4 == 3 ? LP_LOOK_RIGHT : LP_AHEAD;
+    if (s.species == LP_TAMA && s.extra > 0) {
+        s.species = (uint8_t)(s.extra - 1);
+    }
+    compose(&s, clock);
+    int top = LP_SCREEN_H - 2 * (AY + 1) + up, left = middle - 2 * AX + (s.species == LP_PARROT ? -2 : 0);
+    for (int y = 0; y < 2 * PH; y++) {
+        for (int x = -1; x <= 2 * PW; x++) {
+            uint8_t v = x < 0 || x >= 2 * PW ? CLEAR : get(x / 2, y / 2);
+            if (v != CLEAR) {
+                px(c, left + x, top + y, v == LIT);
+            } else if (get((x + 2) / 2 - 0, y / 2) != CLEAR || (x > 1 && get((x - 2) / 2, y / 2) != CLEAR) ||
+                       get(x / 2, (y + 2) / 2) != CLEAR) {
+                px(c, left + x, top + y, 0);
+            }
+        }
+    }
+    for (int i = 0; i < 5; i++) { /* its breath on the glass */
+        int a = (int)(clock / 6) + i * 3;
+        px(c, middle + circ_x(a, 5 + i), 118 + circ_y(a, 3), (clock % 20) < 12);
+    }
+}
+
 static bool moving_pose(const struct lp_pose *s) {
     return s->action == LP_WALK || s->action == LP_RUN;
 }
@@ -2149,6 +2214,9 @@ static void draw_pet(struct canvas *c, struct lp_pose *s, const struct lp_world 
     s->x = (int8_t)iclamp(x, -32, 95);
 
     compose(s, clock);
+    if (half_size && !in_toy && s->action != LP_TAP) {
+        shrink();
+    }
     blit_pet(c, s->x, y, mirror, squash, clip);
 
     if (s->wear == LP_UMBRELLA && !lying) { /* held high, tipping with every step */
@@ -2168,6 +2236,12 @@ static void draw_pet(struct canvas *c, struct lp_pose *s, const struct lp_world 
     }
     if (s->action == LP_TAP) {
         bongo_keyboard(c, s, w->paws, s->x, s->y - 1);
+    }
+    if (s->carry == LP_CUP) { /* steam */
+        for (int i = 0; i < 3; i++) {
+            int k = (int)((clock + (uint32_t)i * 5) % 15);
+            px(c, s->x + 5 + i * 2 + ((k / 3) & 1), y - 14 - k, 1);
+        }
     }
     if (s->action == LP_EAT) {
         draw_food(c, s);
@@ -2207,6 +2281,10 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
     const struct lp_back *b = &scene->back;
     const int cam = w->cam, mark_x = b->mark_x - cam;
     const bool rests = !wet && cam == lp_place_origin(b->place); /* or are they on their way? */
+    if (w->quake) { /* the whole world shakes */
+        c->ox += (clock & 1) ? 1 : -1;
+    }
+    half_size = w->tiny;
     lp_draw_backdrop(c, scene, clock, wet);
     if (lp_mark_is_flat(b->mark)) {
         lp_draw_mark(c, b->mark, mark_x, b->mark_y, rests, clock);
@@ -2236,10 +2314,10 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
         }
         int bx, by;
         bed_spot(i, side, linked, &bx, &by);
-        bool used = i == 0; /* the first bed is always there, the others when needed */
+        bool used = b->place == LP_ROOM && here[i]; /* everybody has one, at home */
         for (int k = 0; k < LP_MAX_PETS; k++) {
             const struct lp_pose *o = &scene->pet[k];
-            used |= ((w->present >> k) & 1) && iabs(o->x - bx) < 5 && iabs(o->y - by) < 5 &&
+            used |= b->place == LP_ROOM && ((w->present >> k) & 1) && iabs(o->x - bx) < 5 && iabs(o->y - by) < 5 &&
                     (o->action == LP_SLEEP || o->action == LP_DOZE);
         }
         if (used) {
@@ -2254,9 +2332,13 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
         if (from <= -2 * LP_SCREEN_W || from >= 2 * LP_SCREEN_W) {
             continue;
         }
-        int bx, by;
-        bed_spot(0, side, linked, &bx, &by);
-        stamp(c, &bed, bx - 11 + from, by - 4);
+        for (int i = 0; i < LP_MAX_PETS && k == LP_ROOM; i++) {
+            int bx, by;
+            bed_spot(i, side, linked, &bx, &by);
+            if (here[i]) {
+                stamp(c, &bed, bx - 11 + from, by - 4);
+            }
+        }
         for (int i = 0; i < toys_on_show(linked); i++) {
             if (here[i]) {
                 struct lp_pose idle = {.species = pose[i].species};
@@ -2342,7 +2424,7 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
             c->ox -= cam - w->anchor;
         } else if (draw[k].kind == D_TWIN) {
             draw_pet(c, &twin, w, fx, i, tx[i], ty[i]);
-        } else {
+        } else if (w->close != i + 1) {
             draw_pet(c, &pose[i], w, fx, i, tx[i], ty[i]);
         }
     }
@@ -2350,8 +2432,44 @@ void lp_render(uint8_t *fb, const struct lp_scene *scene, const struct lp_fx *fx
         draw_laser(c, w, clock);
     }
 
+    for (int i = 0; i < LP_MAX_PETS && w->marked; i++) { /* selected: marching ants */
+        if (!here[i]) {
+            continue;
+        }
+        int x0 = pose[i].x - 14, x1 = pose[i].x + 14, y1 = pose[i].y + 3, y0 = y1 - 32;
+        for (int k = 0; k < 29 + 33; k++) {
+            bool lit = ((k + (int)clock) & 3) < 2;
+            if (k < 29) {
+                px(c, x0 + k, y0, lit);
+                px(c, x1 - k, y1, lit);
+            } else {
+                px(c, x1, y0 + k - 29, lit);
+                px(c, x0, y1 - k + 29, lit);
+            }
+        }
+    }
+    if (fx->strike > 1) { /* straight into the bush */
+        int x = mark_x + 10, y = 6;
+        for (int i = 0; y < b->mark_y - 6; i++) {
+            int nx = mark_x + ((i & 1) ? 7 : -6) * (b->mark_y - y) / imax(1, b->mark_y), ny = y + 9;
+            for (int k = 0; k <= 9; k++) {
+                int at = x + (nx - x) * k / 9;
+                hline(c, at - 1, at + 2, y + k, 0);
+                hline(c, at, at + 1, y + k, 1);
+            }
+            x = nx;
+            y = ny;
+        }
+        ring(c, mark_x, b->mark_y - 6, 16 - fx->strike * 2, 10 - fx->strike, 1);
+    }
     lp_draw_weather(c, scene, clock, wet);
     draw_fx(c, fx);
+    /* the fish is drawn in a way of its own, it has no close-up */
+    if (w->close > 0 && w->close <= LP_MAX_PETS && here[w->close - 1] &&
+        scene->pet[w->close - 1].species != LP_BETTA) {
+        const struct lp_pose *s = &scene->pet[w->close - 1];
+        close_up(c, s, (s->x < LP_SCREEN_W ? 0 : LP_SCREEN_W) + 16, imax(0, 70 - fx->close_t * 14), clock);
+    }
     if (w->flash) { /* through the viewfinder */
         int left = side * LP_SCREEN_W, right = left + LP_SCREEN_W - 1;
         for (int k = 0; k < 8; k++) {

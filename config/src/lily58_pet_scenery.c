@@ -72,7 +72,7 @@ static bool cloudy(uint8_t weather) {
     return weather == LP_RAIN || weather == LP_SNOW || weather == LP_STORM;
 }
 
-static void sky(struct canvas *c, const struct lp_back *b, uint32_t clock) {
+static void sky(struct canvas *c, const struct lp_back *b, uint8_t ground, uint32_t clock) {
     int hour = b->hour;
     if (cloudy(b->weather)) {
         for (int i = 0; i < 4; i++) {
@@ -80,6 +80,18 @@ static void sky(struct canvas *c, const struct lp_back *b, uint32_t clock) {
             stamp(c, &s_cloud, x, (i & 1) ? 1 : 4);
         }
         return;
+    }
+    bool white = ground >= LP_WHITE_1 && ground <= LP_WHITE_3;
+    if (lp_is_night((uint8_t)hour) && white && b->weather == LP_CLEAR) { /* northern lights */
+        for (int x = 0; x < 2 * LP_SCREEN_W; x++) {
+            for (int band = 0; band < 2; band++) {
+                int top = 3 + band * 5 + circ_y(x / 4 + (int)(clock / 6) + band * 5, 3);
+                int deep = 4 + ((x * 7 + (int)(clock / 4) * 3) & 3);
+                for (int k = 0; k < deep; k++) {
+                    px(c, x, top + k, k == 0 || ((x + k) & 1) == 0);
+                }
+            }
+        }
     }
     if (lp_is_night((uint8_t)hour)) {
         stars(c, clock, 13);
@@ -124,7 +136,7 @@ static void sky(struct canvas *c, const struct lp_back *b, uint32_t clock) {
 #define HOUSE_TO 67                    /* and where the house ends */
 
 /* The hills behind everything, seen from the window. */
-static void hills(struct canvas *c, int cam) {
+static void hills(struct canvas *c, int cam, uint8_t ground) {
     static const uint8_t height[32] = {3, 3, 3, 2, 2, 2, 1, 1, 1, 0, 0, 0, 0, 0, 1, 1,
                                        1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 4, 4, 4};
     for (int x = 0; x < 2 * LP_SCREEN_W && cam + x < SEA_FROM; x++) {
@@ -134,10 +146,54 @@ static void hills(struct canvas *c, int cam) {
         }
         px(c, x, y, 1);
         px(c, x, y + 2, ((x + cam / 2) & 3) == 0);
+        if (ground >= LP_WHITE_1 && ground <= LP_WHITE_3) { /* white from the top down */
+            for (int k = 1; k < 1 + 2 * ground; k++) {
+                px(c, x, y + k, ground == LP_WHITE_3 && k < 5 ? 1 : ((x + cam / 2 + k) & 1) == 0);
+            }
+        }
     }
 }
 
-static void meadow(struct canvas *c, const struct lp_back *b, uint32_t clock) {
+static bool is_white(uint8_t ground) { return ground >= LP_WHITE_1 && ground <= LP_WHITE_3; }
+static int wetness(uint8_t ground) { return ground >= LP_WET_1 ? ground - LP_WET_1 + 1 : 0; }
+
+/* What the weather left on the ground of one place. */
+static void ground_cover(struct canvas *c, const struct lp_back *b, uint8_t ground, uint8_t place,
+                         uint32_t clock) {
+    static const uint8_t pools[3][3][2] = {
+        {{26, 64}, {40, 78}, {8, 88}}, {{54, 100}, {22, 110}, {58, 34}}, {{6, 36}, {38, 110}, {27, 92}}};
+    bool rains = b->weather == LP_RAIN || b->weather == LP_STORM;
+    if (is_white(ground)) { /* drifts, more of them and wider as it goes on */
+        for (int i = 0; i < ground * 11; i++) {
+            int x = (i * 37 + place * 11) % 62, y = 28 + (i * 53 + place * 7) % 97;
+            int wide = 2 + (i * 5) % (2 + 2 * ground);
+            hline(c, x, x + wide, y, 1);
+            hline(c, x + 1, x + wide - 1, y - 1, ground > 1);
+        }
+    }
+    for (int i = 0; i < wetness(ground); i++) { /* puddles, one size up every time */
+        for (int k = 0; k < 3; k++) {
+            int x = pools[i][k][0], y = pools[i][k][1], r = 3 + wetness(ground) - i;
+            ellipse(c, x, y, r + 1, r / 2 + 1, 0, false);
+            ring(c, x, y, r, r / 2, 1);
+            if (rains) {
+                int age = (int)((clock / 2 + (uint32_t)(i + k) * 3) % 8);
+                px(c, x - 1 + (age & 1), y, age < 5);
+                px(c, x + 1, y, age > 3);
+            } else {
+                hline(c, x - r + 2, x - r + 3, y - 1 + (r < 4), 1);
+            }
+        }
+    }
+    if (place == LP_FOREST && wetness(ground) >= 2) { /* mushrooms after the rain */
+        static const uint8_t spots[][2] = {{12, 50}, {30, 108}, {47, 70}, {9, 112}, {55, 116}};
+        for (int i = 0; i < ENTRIES(spots); i++) {
+            stamp(c, i & 1 ? &s_toadstools : &s_mushroom, spots[i][0], spots[i][1]);
+        }
+    }
+}
+
+static void meadow(struct canvas *c, const struct lp_back *b, uint8_t ground, uint32_t clock) {
     static const uint8_t tufts[][2] = {{2, 24},  {21, 33}, {5, 78},  {23, 96},  {3, 121},
                                        {38, 26}, {55, 47}, {35, 68}, {53, 88},  {40, 124}};
     static const uint8_t flowers[][2] = {{26, 24}, {10, 102}, {45, 40}, {52, 108}};
@@ -153,8 +209,16 @@ static void meadow(struct canvas *c, const struct lp_back *b, uint32_t clock) {
         }
         hline(c, x + 2, x + 4, y + 2, 1);
     }
-    for (int i = 0; i < ENTRIES(flowers); i++) {
-        ring(c, flowers[i][0] + 1, flowers[i][1] + 1, 1, 1, 1);
+    for (int i = 0; i < ENTRIES(flowers) && !is_white(ground); i++) {
+        int x = flowers[i][0] + 1, y = flowers[i][1] + 1;
+        if (lp_is_night(b->hour) || b->weather == LP_STORM) { /* closed */
+            px(c, x, y, 1);
+            px(c, x, y + 1, 1);
+        } else {
+            ring(c, x, y, b->weather == LP_CLEAR && i % 2 == 0 ? 2 : 1, 1, 1);
+            px(c, x, y - 2, b->weather == LP_CLEAR && i % 2 == 0);
+            px(c, x, y + 2, b->weather == LP_CLEAR && i % 2 == 0);
+        }
     }
     for (int i = 0; i < ENTRIES(pebbles); i++) {
         hline(c, pebbles[i][0] + 1, pebbles[i][0] + 2, pebbles[i][1], 1);
@@ -182,9 +246,18 @@ static void beach(struct canvas *c, const struct lp_back *b, uint32_t clock) {
             }
         }
     }
-    int tide = (int)((clock / 8) % 8); /* foam licking up the sand */
+    bool rough = b->weather == LP_STORM || b->weather == LP_WIND;
+    int tide = (int)((clock / (rough ? 4 : 8)) % 8); /* foam licking up the sand */
+    int reach = b->weather == LP_STORM ? 6 : rough ? 3 : 1;
+    for (int k = 0; k < 2 && b->weather == LP_STORM; k++) { /* breakers */
+        int from = (int)((clock / 2 + (uint32_t)k * 30) % 62);
+        for (int i = 0; i < 12; i++) {
+            px(c, from + i, 15 - circ_y(i * 8 / 12 + 8, 4) * -1 - 3, 1);
+            px(c, from + i, 19 - (i > 2 && i < 9), 1);
+        }
+    }
     for (int x = 0; x < 2 * LP_SCREEN_W; x++) {
-        int y = 24 + wave[tide] + wave[(x / 3) & 7] / 2;
+        int y = 24 + wave[tide] * reach + wave[(x / 3) & 7] / 2;
         px(c, x, y, 1);
         px(c, x, y + 1, (x & 3) == (tide & 3));
     }
@@ -198,7 +271,7 @@ static void beach(struct canvas *c, const struct lp_back *b, uint32_t clock) {
     stamp(c, &s_starfish, 55, 30);
 }
 
-static void forest(struct canvas *c, const struct lp_back *b, uint32_t clock) {
+static void forest(struct canvas *c, const struct lp_back *b, uint8_t ground, uint32_t clock) {
     static const int8_t firs[][2] = {{-4, 5}, {18, 7}, {28, 4}, {50, 5}, {7, 9}, {39, 9}};
     static const uint8_t ferns[][2] = {{2, 34}, {22, 72}, {4, 88}, {56, 46}, {35, 62}, {54, 100}};
     static const uint8_t needles[][2] = {{12, 32}, {28, 40}, {8, 66}, {25, 100}, {15, 125},
@@ -206,7 +279,16 @@ static void forest(struct canvas *c, const struct lp_back *b, uint32_t clock) {
     bool windy = b->weather == LP_WIND || b->weather == LP_STORM;
     for (int i = 0; i < ENTRIES(firs); i++) {
         int lean = windy ? (int)((clock / 3 + (uint32_t)i) & 1) : 0;
-        stamp(c, &s_fir, firs[i][0] + lean, firs[i][1]);
+        int x = firs[i][0] + lean, y = firs[i][1];
+        stamp(c, &s_fir, x, y);
+        for (int r = 1; r < 10 && is_white(ground); r++) { /* snow on the branches */
+            for (int q = 0; q < 11; q++) {
+                bool inside = iabs(q - 5) < (r % 4) + r / 3;
+                if (inside && (ground == LP_WHITE_3 || ((q + r) & 1) || (ground > 1 && r % 4 < 2))) {
+                    px(c, x + q, y + r, 1);
+                }
+            }
+        }
     }
     for (int i = 0; i < ENTRIES(ferns); i++) {
         stamp(c, &s_fern, ferns[i][0], ferns[i][1]);
@@ -437,7 +519,7 @@ static void tree(struct canvas *c, int x, int y, int size, uint8_t place, uint32
 }
 
 /* Twelve spots fill up first, then a tree takes over. */
-static void garden(struct canvas *c, const struct lp_back *b, uint8_t place, bool wet,
+static void garden(struct canvas *c, const struct lp_back *b, uint8_t ground, uint8_t place, bool wet,
                    uint32_t clock) {
     static const uint8_t beds[12][2] = {{3, 46},  {59, 62}, {28, 102}, {34, 84}, {2, 66},  {60, 110},
                                         {29, 74}, {34, 50}, {4, 94},  {59, 86}, {28, 52}, {35, 112}};
@@ -456,6 +538,13 @@ static void garden(struct canvas *c, const struct lp_back *b, uint8_t place, boo
                                      : &s_daisy;
         }
         int x = wet ? reef[i] : beds[i][0], y = wet ? 125 : beds[i][1];
+        if (!wet && place != LP_ROOM && place != LP_BEACH && ground == LP_WHITE_3) {
+            hline(c, x - 3, x + 3, y, 1); /* fast asleep under the snow */
+            hline(c, x - 2, x + 2, y - 1, 1);
+            px(c, x, y - 3, 1);
+            px(c, x, y - 2, 1);
+            continue;
+        }
         stamp(c, s, x - width(s) / 2, y - s->h + 1);
     }
     if (level > 12 && !wet) {
@@ -642,24 +731,21 @@ static void water(struct canvas *c, const struct lp_scene *scene, uint32_t clock
  *  Putting it together
  * ========================================================================= */
 
-static void one_place(struct canvas *c, const struct lp_back *b, uint8_t place, uint32_t clock) {
+static void one_place(struct canvas *c, const struct lp_back *b, uint8_t ground, uint8_t place,
+                      uint32_t clock) {
     if (place == LP_ROOM) {
         room(c, b, clock);
     } else if (place == LP_BEACH) {
         beach(c, b, clock);
     } else if (place == LP_FOREST) {
-        forest(c, b, clock);
+        forest(c, b, ground, clock);
     } else {
-        meadow(c, b, clock);
+        meadow(c, b, ground, clock);
     }
-    if (b->weather == LP_SNOW && place != LP_ROOM && place != LP_BEACH) { /* it settles */
-        for (int i = 0; i < 46; i++) {
-            int x = (i * 29 + 7) % 64, y = 26 + (i * 47) % 100;
-            px(c, x, y, 1);
-            px(c, x + 1, y, i % 3 == 0);
-        }
+    if (place != LP_ROOM && !(place == LP_BEACH && is_white(ground))) {
+        ground_cover(c, b, ground, place, clock);
     }
-    garden(c, b, place, false, clock);
+    garden(c, b, ground, place, false, clock);
 }
 
 void lp_draw_backdrop(struct canvas *c, const struct lp_scene *scene, uint32_t clock, bool wet) {
@@ -669,17 +755,18 @@ void lp_draw_backdrop(struct canvas *c, const struct lp_scene *scene, uint32_t c
     if (wet) {
         c->ox = window + cam;
         water(c, scene, clock);
-        garden(c, b, b->place, true, clock);
+        garden(c, b, LP_DRY, b->place, true, clock);
         c->ox = window;
         return;
     }
-    sky(c, b, clock);
-    hills(c, cam);
+    const uint8_t ground = scene->world.ground;
+    sky(c, b, ground, clock);
+    hills(c, cam, ground);
     for (int i = 0; i < LP_PLACE_COUNT; i++) { /* what the camera can see of each place */
         int from = lp_place_origin((uint8_t)i) - cam;
         if (from > -2 * LP_SCREEN_W - 4 && from < 2 * LP_SCREEN_W + 12) {
             c->ox = window - from;
-            one_place(c, b, (uint8_t)i, clock);
+            one_place(c, b, ground, (uint8_t)i, clock);
         }
     }
     for (int i = 0; i < 3; i++) { /* and of the paths between them */
@@ -688,6 +775,10 @@ void lp_draw_backdrop(struct canvas *c, const struct lp_scene *scene, uint32_t c
             c->ox = window - from;
             if (i == 0) {
                 front_door(c);
+                for (int x = 6; x < 31 && is_white(ground); x++) {
+                    px(c, x, 26, (x & 3) != 1);
+                    px(c, x, 25, (x & 3) == 3 && ground > 1);
+                }
             } else if (i == 1) {
                 signpost(c);
             } else {
@@ -757,6 +848,20 @@ void lp_draw_weather(struct canvas *c, const struct lp_scene *scene, uint32_t cl
             }
         }
         break;
+    case LP_FOG: /* banks of mist, drifting against each other */
+        for (int i = 0; i < 6; i++) {
+            int y0 = 18 + i * 19, drift = (int)(clock / 5) * ((i & 1) ? 1 : -1) + i * 23;
+            for (int y = y0; y < y0 + 9; y++) {
+                int thin = iabs(y - y0 - 4);
+                for (int x = 0; x < 2 * LP_SCREEN_W; x++) {
+                    int k = (x + drift) & 63;
+                    if (k > 4 + thin * 3 && k < 50 - thin * 4 && ((x + y * 2) & 3) == 0) {
+                        px(c, x, y, 1);
+                    }
+                }
+            }
+        }
+        break;
     case LP_WIND:
         for (int i = 0; i < 4; i++) { /* gusts, and leaves riding on them */
             int x = (int)((clock * 3 + (uint32_t)i * 31) % 100) - 20;
@@ -808,6 +913,44 @@ void lp_draw_bush(struct canvas *c, int x, int y, uint32_t clock) {
     }
 }
 
+/* Like stamp(), mirrored if asked to: two pictures of a fire for the price of one. */
+static void stamp_either(struct canvas *c, const struct lp_sprite *s, int x, int y, bool mirror) {
+    int w = width(s);
+    for (int pass = 0; pass < 2; pass++) { /* a dark rim first */
+        for (int r = 0; r < s->h; r++) {
+            for (int q = 0; q < w; q++) {
+                char ch = s->rows[r][mirror ? w - 1 - q : q];
+                if (ch == '.') {
+                    continue;
+                }
+                if (pass == 1) {
+                    px(c, x + q, y + r, ch == '#');
+                    continue;
+                }
+                px(c, x + q - 1, y + r, 0);
+                px(c, x + q + 1, y + r, 0);
+                px(c, x + q, y + r - 1, 0);
+            }
+        }
+    }
+}
+
+/* A burning bush: level 1 is a flicker, 3 a proper blaze. */
+static void blaze(struct canvas *c, int x, int y, int level, uint32_t clock) {
+    static const struct lp_sprite *const flames[] = {&s_flames_1, &s_flames_2, &s_flames_3};
+    const struct lp_sprite *s = flames[iclamp(level, 1, 3) - 1];
+    int leap = (int)(clock % 3 == 0);
+    stamp(c, &s_burnt, x - 5, y - 6);
+    stamp_either(c, s, x - width(s) / 2, y - s->h - leap + 1, ((clock / 2) & 1) != 0);
+    for (int i = 0; i < 2 + level; i++) { /* sparks, and smoke above */
+        int k = (int)((clock + (uint32_t)i * 7) % 30);
+        px(c, x - 7 + (i * 5) % 15 + ((k / 4) & 1), y - s->h - k / 2, k < 20);
+        if (i % 2 == 0) {
+            ring(c, x - 2 + i * 2 + k / 8, y - s->h - 4 - k, 1 + k / 10, 1 + k / 12, 1);
+        }
+    }
+}
+
 void lp_draw_mark(struct canvas *c, uint8_t mark, int x, int y, bool fixed, uint32_t clock) {
     static const struct lp_sprite *const sprites[] = {
         [LP_NO_MARK] = NULL,        [LP_MOUND] = &s_mound,   [LP_SNOW_1] = &s_snow_1,
@@ -815,7 +958,9 @@ void lp_draw_mark(struct canvas *c, uint8_t mark, int x, int y, bool fixed, uint
         [LP_SAND_2] = &s_sand_2,    [LP_CASTLE] = &s_castle, [LP_PUDDLE] = NULL,
         [LP_PEEL] = &s_peel,        [LP_CHEST_OPEN] = &s_chest_open, [LP_CHEST] = &s_chest,
         [LP_GIFT] = &s_gift,        [LP_GIFT_OPEN] = &s_gift_open, [LP_BUSH] = NULL,
-        [LP_FIRE] = &s_fire_a,
+        [LP_FIRE] = &s_fire_a,      [LP_EGG] = &s_egg,       [LP_CHICK] = &s_chick,
+        [LP_PRINTER] = &s_printer,  [LP_SMOKE] = &s_burnt,   [LP_BLAZE_1] = NULL,
+        [LP_BLAZE_2] = NULL,        [LP_BLAZE_3] = NULL,     [LP_SPROUT] = &s_sprout,
     };
     if (mark == LP_PUDDLE) {
         ellipse(c, x, y, 14, 6, 0, false);
@@ -829,7 +974,11 @@ void lp_draw_mark(struct canvas *c, uint8_t mark, int x, int y, bool fixed, uint
         lp_draw_bush(c, x, y, clock);
         return;
     }
-    const struct lp_sprite *s = sprites[mark & 15];
+    if (mark >= LP_BLAZE_1 && mark <= LP_BLAZE_3) {
+        blaze(c, x, y, mark - LP_BLAZE_1 + 1, clock);
+        return;
+    }
+    const struct lp_sprite *s = mark < LP_MARK_COUNT ? sprites[mark] : NULL;
     if (s == NULL) {
         return;
     }
@@ -839,8 +988,25 @@ void lp_draw_mark(struct canvas *c, uint8_t mark, int x, int y, bool fixed, uint
             int k = (int)((clock + (uint32_t)i * 6) % 18);
             px(c, x - 3 + i * 3 + ((k / 3) & 1), y - 12 - k, k < 14);
         }
-    } else if (mark == LP_GIFT && (clock % 30) < 6) { /* something moves in there */
-        y -= (int)(clock & 1);
+    } else if ((mark == LP_GIFT && (clock % 30) < 6) || (mark == LP_EGG && (clock % 12) < 6)) {
+        y -= (int)(clock & 1); /* something moves in there */
+    } else if (mark == LP_CHICK) { /* hops out of its shell */
+        stamp(c, &s_egg_open, x - 3, y - 4);
+        y -= 4 + (int)((clock / 2) & 1) * 3;
+    } else if (mark == LP_PRINTER) { /* a portrait comes out, line by line */
+        int out = (int)((clock / 3) % 16);
+        for (int r = 0; r <= out; r++) {
+            for (int q = -4; q <= 4; q++) {
+                bool edge = iabs(q) == 4 || r == out;
+                bool art = r > 2 && r < 11 && (iabs(q) == 2 ? r < 6 || r == 8 : iabs(q) < 2 && r == 9);
+                px(c, x + q, y - 7 - out + r, edge || art || (r % 5 == 1 && iabs(q) < 3 && r > 10));
+            }
+        }
+    } else if (mark == LP_SMOKE) {
+        for (int i = 0; i < 3; i++) {
+            int k = (int)((clock + (uint32_t)i * 9) % 27);
+            ring(c, x - 2 + i * 2 + ((k / 5) & 1), y - 8 - k, 1 + k / 9, 1 + k / 9, 1);
+        }
     }
     /* keep it on its own screen */
     int w = width(s), left = x - w / 2;
@@ -971,6 +1137,29 @@ void lp_draw_visitor(struct canvas *c, const struct lp_back *b, const struct lp_
             int k = (t + i * 5) % 20;
             ring(c, x + 5 - k, y - 10 - k / 2, 1 + k / 7, 1 + k / 7, 1);
         }
+        break;
+    case LP_PLANE:
+        stamp(c, &s_plane, x - 6, y - 3);
+        for (int k = 2; k < 14; k += 3) { /* the trail it leaves */
+            px(c, x - 8 - k, y + 2 + k, 1);
+        }
+        break;
+    case LP_TWISTER: /* a funnel of turning rings, wide at the top */
+        for (int k = 0; k < 42; k++) {
+            int half = 2 + k / 4, middle = x + circ_x(t / 2 + k / 6, 1 + k / 12);
+            for (int q = -half; q <= half; q++) {
+                int bulge = half > 3 ? (q * q * 3) / (half * half) : 0; /* rings seen from above */
+                int turn = (q + half + t * 2 + (k / 5) * 3) % (half + 4);
+                bool band = (k + bulge) % 5 == 0 && turn > 1;
+                px(c, middle + q, y - k, band || iabs(q) == half);
+            }
+        }
+        for (int i = 0; i < 7; i++) { /* what it has picked up */
+            int a = t + i * 5;
+            px(c, x + circ_x(a, 9 + i % 3), y - 6 - i * 4 + circ_y(a, 2), 1);
+            px(c, x + circ_x(a, 9 + i % 3) + 1, y - 6 - i * 4 + circ_y(a, 2), i & 1);
+        }
+        ellipse(c, x, y + 1, 6, 2, 1, true);
         break;
     case LP_SHOAL: {
         static const int8_t at[6][2] = {{0, 0}, {-8, -5}, {-9, 4}, {-16, -1}, {-17, 7}, {-20, -8}};

@@ -66,7 +66,7 @@ uint16_t lp_visit_length(uint8_t visitor) {
         [LP_GHOST] = 320,    [LP_UFO] = 170,     [LP_SNAIL] = 6000,
         [LP_SHOOTING_STAR] = 24, [LP_BALLOON] = 620, [LP_BIRDS] = 190,
         [LP_TRAIN] = 260,    [LP_SHOAL] = 300,   [LP_TURTLE] = 560,
-        [LP_SUBMARINE] = 460,
+        [LP_SUBMARINE] = 460, [LP_PLANE] = 44,       [LP_TWISTER] = 190,
     };
     return visitor < LP_VISITOR_COUNT ? length[visitor] : 0;
 }
@@ -139,6 +139,14 @@ void lp_visit_spot(uint8_t visitor, int t, int aim, int *x, int *y) {
         *x = -16 + t * 98 / 460;
         *y = 88 + sway(t, 100, 3);
         break;
+    case LP_TWISTER: /* whirls across, this way and that */
+        *x = -12 + t * 88 / 190 + sway(t, 30, 5);
+        *y = 98 + sway(t, 80, 10);
+        break;
+    case LP_PLANE: /* up and away, with a little dip on the way */
+        *x = -8 + t * 2;
+        *y = 96 - t * 2 + sway(t + 11, 44, 9);
+        break;
     default:
         break;
     }
@@ -167,6 +175,7 @@ bool lp_world_invite(struct lp_game *g) {
         weight[LP_SHOOTING_STAR] = night && g->back.weather == LP_CLEAR ? 10 : 0;
         weight[LP_BALLOON] = !night && dry ? 6 : 0;
         weight[LP_BIRDS] = !night && dry ? 7 : 0;
+        weight[LP_TWISTER] = g->back.weather == LP_WIND ? 16 : g->back.weather == LP_STORM ? 6 : 0;
     }
     int kind = lp_pick_fresh(g, weight, g->visited, LP_VISITOR_COUNT, 90u * MINUTE);
     if (kind <= 0) {
@@ -209,10 +218,12 @@ void lp_world_weather(struct lp_game *g, uint8_t weather) {
     static const uint16_t minutes[LP_WEATHER_COUNT][2] = {
         [LP_CLEAR] = {5, 11}, [LP_RAIN] = {3, 6},  [LP_SNOW] = {4, 7},
         [LP_WIND] = {2, 5},   [LP_STORM] = {2, 3}, [LP_RAINBOW] = {1, 2},
+        [LP_FOG] = {2, 4},
     };
     g->back.weather = weather;
+    g->strike_t = (uint16_t)(weather == LP_STORM && chance(g, 60) ? between(g, 150, 600) : 0);
     g->weather_t = (uint16_t)between(g, minutes[weather][0] * MINUTE, minutes[weather][1] * MINUTE);
-    if (chance(g, weather == LP_STORM ? 50 : weather == LP_RAIN ? 20 : 0)) {
+    if (chance(g, weather == LP_STORM ? 35 : weather == LP_RAIN ? 12 : 0)) {
         g->trip_wish = LP_ROOM + 1; /* better go home */
         g->place_t = (uint32_t)imin((int)g->place_t, 50);
     }
@@ -234,6 +245,10 @@ static void next_weather(struct lp_game *g) {
         lp_world_weather(g, LP_CLEAR);
         return;
     }
+    if (g->back.hour < 6 && chance(g, 50)) { /* a misty morning */
+        lp_world_weather(g, LP_FOG);
+        return;
+    }
     int r = rndn(g, 100);
     uint8_t next = r < 32   ? LP_RAIN
                    : r < 58 ? (g->back.place == LP_BEACH ? LP_WIND : LP_SNOW)
@@ -246,7 +261,8 @@ static void next_weather(struct lp_game *g) {
 void lp_world_place(struct lp_game *g, uint8_t place) {
     g->back.place = place;
     g->been[place] = g->clock + 1;
-    g->place_t = (uint32_t)between(g, 9, 16) * MINUTE;
+    /* home is for a nap, life happens outside */
+    g->place_t = (uint32_t)(place == LP_ROOM ? between(g, 4, 7) : between(g, 10, 16)) * MINUTE;
     if (lp_aquarium(g)) {
         return;
     }
@@ -261,6 +277,9 @@ void lp_world_place(struct lp_game *g, uint8_t place) {
 }
 
 void lp_world_mark(struct lp_game *g, uint8_t mark, int x, int y, uint16_t ticks) {
+    if (lp_blazing(g) && mark < LP_SMOKE) {
+        return; /* first things first */
+    }
     if (mark >= LP_PUDDLE && g->back.mark >= LP_SNOW_1 && g->back.mark <= LP_CASTLE) {
         g->under.mark = g->back.mark; /* the snowman comes back afterwards */
         g->under.x = g->back.mark_x;
@@ -279,6 +298,20 @@ static void mark_step(struct lp_game *g) {
             return;
         }
         switch (g->back.mark) { /* things vanish bit by bit */
+        case LP_EGG: /* crack! */
+            g->back.mark = LP_CHICK;
+            g->mark_t = 70;
+            return;
+        case LP_BLAZE_3: /* nobody came: the rain puts it out */
+        case LP_BLAZE_2:
+        case LP_BLAZE_1:
+            g->back.mark--;
+            g->mark_t = 80;
+            return;
+        case LP_SMOKE: /* life goes on */
+            g->back.mark = LP_SPROUT;
+            g->mark_t = 1500;
+            return;
         case LP_SNOWMAN:
         case LP_SNOW_2:
         case LP_CASTLE:
@@ -301,11 +334,32 @@ static void mark_step(struct lp_game *g) {
     }
 }
 
+/* Snow piles up, rain leaves puddles, and both take their time to go. */
+static void ground_step(struct lp_game *g) {
+    if (g->ground_t > 0) {
+        g->ground_t--;
+        return;
+    }
+    bool snows = g->back.weather == LP_SNOW;
+    bool rains = g->back.weather == LP_RAIN || g->back.weather == LP_STORM;
+    bool white = g->ground >= LP_WHITE_1 && g->ground <= LP_WHITE_3;
+    bool wet = g->ground >= LP_WET_1;
+    g->ground_t = snows || rains ? 260 : 800;
+    if (snows && !wet) {
+        g->ground = (uint8_t)imin(LP_WHITE_3, g->ground + 1);
+    } else if (rains && !white) {
+        g->ground = (uint8_t)(wet ? imin(LP_WET_3, g->ground + 1) : LP_WET_1);
+    } else if (g->ground != LP_DRY) { /* melting, drying */
+        g->ground = g->ground == LP_WET_1 || g->ground == LP_WHITE_1 ? LP_DRY : (uint8_t)(g->ground - 1);
+    }
+}
+
 void lp_world_init(struct lp_game *g) {
     g->back.hour = 2; /* a new morning */
     g->hour_t = HOUR_TICKS;
-    lp_world_place(g, LP_MEADOW);
-    g->place_t = (uint32_t)between(g, 5, 9) * MINUTE;
+    lp_world_place(g, LP_ROOM); /* they wake up at home and go out soon */
+    g->place_t = (uint32_t)between(g, 600, 1200);
+    g->nature_t = (uint16_t)between(g, 20 * MINUTE, 40 * MINUTE);
     g->weather_t = (uint16_t)between(g, 3 * MINUTE, 6 * MINUTE);
     g->visit_cool = (uint16_t)between(g, 2 * MINUTE, 3 * MINUTE);
     g->swap_t = (uint16_t)between(g, 20 * MINUTE, 30 * MINUTE);
@@ -322,4 +376,5 @@ void lp_world_step(struct lp_game *g) {
     g->place_t -= g->place_t > 0; /* then it is time for an outing */
     visit_step(g);
     mark_step(g);
+    ground_step(g);
 }

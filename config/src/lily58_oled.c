@@ -77,6 +77,9 @@ static atomic_t stroke = ATOMIC_INIT(0);   /* the stroking key, too */
 static atomic_t dial_x = ATOMIC_INIT(0);   /* encoder steps */
 static atomic_t dial_y = ATOMIC_INIT(0);
 static atomic_t work_done = ATOMIC_INIT(0); /* one bit per lp_work */
+static atomic_t word_heard = ATOMIC_INIT(0); /* number in lp_words + 1 */
+static atomic_t arrow_key = ATOMIC_INIT(0);  /* lp_look */
+static atomic_t same_key = ATOMIC_INIT(0);   /* hammering one key */
 
 #if !LILY58_IS_CENTRAL
 static struct k_spinlock rx_lock;
@@ -93,62 +96,6 @@ BUILD_ASSERT(LP_SPECIES_COUNT == 12, "name every species");
 
 /* ---------- input ---------- */
 
-#if LILY58_IS_CENTRAL
-/* Shortcuts and media keys the pets react to. Only the kind of key is looked
- * at, nothing that is typed gets stored. */
-static int work_of(const struct zmk_keycode_state_changed *key) {
-    /* left and right; ZMK's key names are macros, so no plain CTRL or GUI here */
-    enum { ANY_CTRL = 0x11, ANY_SHIFT = 0x22, ANY_ALT = 0x44, ANY_GUI = 0x88 };
-
-    if (key->usage_page == 0x0C) { /* HID consumer page */
-        switch (key->keycode) {
-        case 0xE9:
-            return LP_WORK_LOUDER;
-        case 0xEA:
-            return LP_WORK_QUIETER;
-        case 0xE2:
-            return LP_WORK_MUTE;
-        case 0xCD: /* play/pause, next and previous track */
-        case 0xB5:
-        case 0xB6:
-            return LP_WORK_MUSIC;
-        default:
-            return -1;
-        }
-    }
-    if (key->usage_page != 0x07) { /* HID keyboard page */
-        return -1;
-    }
-    if (key->keycode == 0x39) {
-        return LP_WORK_CAPS;
-    }
-    if (key->keycode == 0x46) { /* Print Screen */
-        return LP_WORK_PHOTO;
-    }
-    uint8_t mods = zmk_hid_get_explicit_mods() | key->implicit_modifiers;
-    if ((mods & ANY_GUI) && (mods & ANY_SHIFT) && key->keycode == 0x16) { /* Windows snipping tool */
-        return LP_WORK_PHOTO;
-    }
-    if (!(mods & ANY_CTRL) || (mods & (ANY_ALT | ANY_GUI))) {
-        return -1;
-    }
-    switch (key->keycode) {
-    case 0x16:
-        return LP_WORK_SAVE;
-    case 0x1D:
-        return LP_WORK_UNDO;
-    case 0x06:
-        return LP_WORK_COPY;
-    case 0x1B:
-        return LP_WORK_CUT;
-    case 0x19:
-        return LP_WORK_PASTE;
-    default:
-        return -1;
-    }
-}
-#endif
-
 static int pet_key_listener(const zmk_event_t *eh) {
     const struct zmk_position_state_changed *position = as_zmk_position_state_changed(eh);
     if (position != NULL) {
@@ -162,20 +109,29 @@ static int pet_key_listener(const zmk_event_t *eh) {
     }
 
 #if LILY58_IS_CENTRAL
-    /* only keys that send something count as typing: layer and pet keys do not,
-     * nor does a modifier by itself */
+    /* lily58_pet_keys.c works out what the key means; nothing is kept but counters */
     const struct zmk_keycode_state_changed *key = as_zmk_keycode_state_changed(eh);
     if (key != NULL && key->state) {
-        int work = work_of(key);
-        if (work >= 0) {
-            atomic_or(&work_done, BIT(work));
+        static struct lp_keys keys;
+        struct lp_news news;
+        lp_keys_press(&keys, key->usage_page, (uint16_t)key->keycode,
+                      zmk_hid_get_explicit_mods() | key->implicit_modifiers, &news);
+        atomic_or(&work_done, (atomic_val_t)news.work);
+        if (news.word) {
+            atomic_set(&word_heard, news.word);
         }
-    }
-    if (key != NULL && key->state && key->usage_page == 0x07 && key->keycode < 0xE0) {
-        atomic_inc(&typed);
-        if (key->keycode == 0x28) { /* Enter */
+        if (news.arrow) {
+            atomic_set(&arrow_key, news.arrow);
+        }
+        if (news.beat) {
+            atomic_set(&same_key, 1);
+        }
+        if (news.typed) { /* layer and pet keys send nothing, a modifier alone does not count */
+            atomic_inc(&typed);
+        }
+        if (news.enter) {
             atomic_inc(&enters);
-        } else if (key->keycode == 0x2A) { /* Backspace */
+        } else if (news.backspace) {
             atomic_inc(&backspaces);
         }
     }
@@ -325,7 +281,10 @@ static void step_game(void) {
         .dial_x = take_steps(&dial_x),
         .dial_y = take_steps(&dial_y),
         .stroke = atomic_get(&stroke) != 0,
-        .work = (uint16_t)atomic_set(&work_done, 0),
+        .work = (uint32_t)atomic_set(&work_done, 0),
+        .word = (uint8_t)atomic_set(&word_heard, 0),
+        .arrow = (uint8_t)atomic_set(&arrow_key, 0),
+        .beat = atomic_set(&same_key, 0) != 0,
         .linked = LILY58_IS_CENTRAL && linked,
         .host_connected = LILY58_IS_CENTRAL ? host_connected : true,
         .usb_output = usb_output,

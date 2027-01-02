@@ -141,7 +141,7 @@ enum lp_emote {
 };
 
 /* What a pet carries around. */
-enum lp_carry { LP_NO_CARRY, LP_BONE, LP_FLOWER, LP_COIN, LP_STICK };
+enum lp_carry { LP_NO_CARRY, LP_BONE, LP_FLOWER, LP_COIN, LP_STICK, LP_LENS, LP_CUP, LP_BUCKET };
 
 /* What it wears. Everything up to LP_CROWN is earned by typing. */
 enum lp_wear {
@@ -163,7 +163,19 @@ enum lp_wear {
 };
 
 enum lp_place { LP_MEADOW, LP_BEACH, LP_FOREST, LP_ROOM, LP_PLACE_COUNT };
-enum lp_weather { LP_CLEAR, LP_RAIN, LP_SNOW, LP_WIND, LP_STORM, LP_RAINBOW, LP_WEATHER_COUNT };
+enum lp_weather {
+    LP_CLEAR,
+    LP_RAIN,
+    LP_SNOW,
+    LP_WIND,
+    LP_STORM,
+    LP_RAINBOW,
+    LP_FOG,
+    LP_WEATHER_COUNT
+};
+
+/* What the weather leaves behind; it builds up and goes away slowly. */
+enum lp_ground { LP_DRY, LP_WHITE_1, LP_WHITE_2, LP_WHITE_3, LP_WET_1, LP_WET_2, LP_WET_3 };
 
 /* Guests passing through. The last three only swim by the betta. */
 enum lp_visitor {
@@ -181,6 +193,8 @@ enum lp_visitor {
     LP_SHOAL,
     LP_TURTLE,
     LP_SUBMARINE,
+    LP_PLANE, /* of paper: something was sent */
+    LP_TWISTER,
     LP_VISITOR_COUNT
 };
 
@@ -202,6 +216,15 @@ enum lp_mark {
     LP_GIFT_OPEN,
     LP_BUSH,
     LP_FIRE,
+    LP_EGG, /* something new ... */
+    LP_CHICK,
+    LP_PRINTER,
+    LP_SMOKE, /* a bush struck by lightning, down to the last ember */
+    LP_BLAZE_1,
+    LP_BLAZE_2,
+    LP_BLAZE_3,
+    LP_SPROUT, /* and what grows there afterwards */
+    LP_MARK_COUNT
 };
 
 /* What the person at the keyboard is doing, as bits of lp_input.work. */
@@ -217,8 +240,89 @@ enum lp_work {
     LP_WORK_MUTE,
     LP_WORK_MUSIC,
     LP_WORK_CAPS,
+    LP_WORK_REDO,
+    LP_WORK_FIND,
+    LP_WORK_ALL,
+    LP_WORK_NEW,
+    LP_WORK_CLOSE,
+    LP_WORK_PRINT,
+    LP_WORK_SEND,
+    LP_WORK_SWITCH,
+    LP_WORK_LOCK,
+    LP_WORK_DESKTOP,
+    LP_WORK_ZOOM_IN,
+    LP_WORK_ZOOM_OUT,
+    LP_WORK_ESCAPE,
+    LP_WORK_COUNTING, /* six digits in a row */
+    LP_WORK_ASK,
+    LP_WORK_EXCLAIM,
+    LP_WORK_SMILE,
+    LP_WORK_FROWN,
+    LP_WORK_LAUGH,
+    LP_WORK_HEARTS,
     LP_WORK_COUNT
 };
+
+/* Things that happen once in a while. */
+enum lp_nature { LP_LIGHTNING, LP_EARTHQUAKE, LP_METEORS, LP_AURORA, LP_WHIRL, LP_NATURE_COUNT };
+
+/* What a word on the list is about, see lily58_pet_keys.c. */
+enum lp_said {
+    LP_SAID_NAME, /* arg: lp_species */
+    LP_SAID_HELLO,
+    LP_SAID_LOVE,
+    LP_SAID_LAUGH,
+    LP_SAID_BRAVO,
+    LP_SAID_SAD,
+    LP_SAID_TIRED,
+    LP_SAID_FOOD,
+    LP_SAID_COFFEE,
+    LP_SAID_PARTY,
+    LP_SAID_BIRTHDAY,
+    LP_SAID_MUSIC,
+    LP_SAID_WEATHER, /* arg: lp_weather */
+    LP_SAID_NIGHT,
+    LP_SAID_PLACE,   /* arg: lp_place */
+    LP_SAID_VISITOR, /* arg: lp_visitor */
+    LP_SAID_BALL,
+    LP_SAID_BUG,
+    LP_SAID_MAGIC,
+    LP_SAID_MEETING,
+    LP_SAID_FIRE,
+    LP_SAID_GIFT,
+    LP_SAID_NATURE, /* arg: lp_nature */
+    LP_SAID_COUNT
+};
+
+struct lp_word {
+    const char *text;
+    uint8_t said, arg;
+};
+
+#define LP_MAX_WORDS 160
+extern const struct lp_word lp_words[];
+extern const int lp_word_count;
+
+/* Recognises shortcuts, signs, rhythm and words, one key press at a time. */
+struct lp_keys {
+    uint8_t fitted[LP_MAX_WORDS]; /* letters of each word typed so far */
+    uint16_t last;
+    uint8_t same, digits;
+    char sign;
+};
+
+/* What one key press meant. */
+struct lp_news {
+    uint32_t work; /* one bit per lp_work */
+    uint8_t word;  /* number in lp_words + 1 */
+    uint8_t arrow; /* lp_look, 0 = no arrow key */
+    bool beat;     /* the same key again and again */
+    bool typed, enter, backspace;
+};
+
+/* page and code: HID usage; mods: the HID modifier byte */
+void lp_keys_press(struct lp_keys *keys, uint16_t page, uint16_t code, uint8_t mods,
+                   struct lp_news *news);
 
 /* Things happening to the keyboard. The pets show them themselves: a hop, a
  * puzzled look, a little bubble above the head - never a sign or a HUD. */
@@ -262,6 +366,11 @@ struct lp_world {
     uint8_t twin;   /* slot + 1 of the pet that has a double */
     uint8_t flash;  /* somebody takes a picture */
     uint8_t hold;   /* this group stays together */
+    uint8_t marked; /* everything is selected */
+    uint8_t close;  /* slot + 1 of the pet with its nose at the glass */
+    uint8_t tiny;
+    uint8_t quake;
+    uint8_t ground; /* lp_ground */
     int16_t cam;    /* world x of the left edge of the window */
     int16_t anchor; /* where the camera was when the visitor came */
 };
@@ -299,7 +408,10 @@ struct lp_input {
     uint8_t steer; /* held laser keys: bit 0 up, 1 down, 2 left, 3 right */
     int8_t dial_x, dial_y; /* encoder steps for the laser */
     bool stroke;           /* the stroking key is held down */
-    uint16_t work;         /* one bit per lp_work */
+    uint32_t work;         /* one bit per lp_work */
+    uint8_t word;          /* number in lp_words + 1, 0 = none */
+    uint8_t arrow;         /* lp_look */
+    bool beat;
     bool linked;   /* both halves can show the world */
     bool host_connected;
     bool usb_output; /* the keyboard types over USB, not Bluetooth */
@@ -341,7 +453,7 @@ struct lp_game {
     uint16_t arrivals;
 
     /* the one thing lying or flying around */
-    uint8_t prop, hits, perch, perch_t; /* perch: slot + 1 the butterfly sits on */
+    uint8_t prop, kicks, perch, perch_t; /* perch: slot + 1 the butterfly sits on */
     int16_t prop_x, prop_y, prop_z;     /* 1/16 pixel */
     int16_t prop_vx, prop_vy;
     uint16_t prop_life, roll;
@@ -407,6 +519,15 @@ struct lp_game {
     uint16_t rewind, twin_t, flash_t, loud, speed, race_cool;
     uint32_t work_run; /* ticks without a real break */
     uint8_t twin;
+    uint16_t word_cool[LP_SAID_COUNT];
+    uint8_t marked_t, close, close_t, tiny_t, quake_t, forward, frozen;
+    uint8_t arrow, arrow_t, arrow_n, beats, beat_t;
+    uint16_t burst, clap_cool; /* keys typed in one go */
+    bool party_due;            /* another thousand keys */
+
+    /* weather on the ground, and nature at its wildest */
+    uint8_t ground, hits, twirl, meteors;
+    uint16_t ground_t, strike_t, nature_t;
 
     /* growing and collecting */
     uint32_t typed_total;
@@ -437,7 +558,7 @@ struct lp_fx {
     bool primed;
     uint8_t present, prop, prop_y, prop_z;
     int16_t prop_x, cam;
-    uint8_t visitor, mark;
+    uint8_t visitor, mark, close_t, strike;
     uint16_t visit_t; /* the visitor's clock, in ticks */
     struct {
         int16_t x, print_x;

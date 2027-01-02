@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "src/lily58_pet_keys.c"
 #include "src/lily58_pet.c"
 #include "src/lily58_pet_world.c"
 #include "src/lily58_pet_render.c"
@@ -66,11 +67,37 @@ void EXPORT(sim_init)(uint32_t seed) {
 /* a key of the adjust layer */
 void EXPORT(sim_command)(int command) { lp_game_command(&central, (uint8_t)command); }
 
-static uint16_t work;
+static uint32_t work;
+static struct lp_keys keys;
+static uint8_t word, arrow;
+static bool beat;
 static int dial_x, dial_y;
 
 /* shortcuts and media keys, one bit per lp_work */
-void EXPORT(sim_work)(int bits) { work |= (uint16_t)bits; }
+void EXPORT(sim_work)(int bits) { work |= (uint32_t)bits; }
+/* a real key press, with the HID codes the keyboard would send; returns the word it finished */
+int EXPORT(sim_key)(int page, int code, int mods) {
+    struct lp_news news;
+    lp_keys_press(&keys, (uint16_t)page, (uint16_t)code, (uint8_t)mods, &news);
+    work |= news.work;
+    word = news.word ? news.word : word;
+    arrow = news.arrow ? news.arrow : arrow;
+    beat |= news.beat;
+    return news.word;
+}
+int EXPORT(sim_letter)(int index, int at) { return index < lp_word_count ? lp_words[index].text[at] : -1; }
+int EXPORT(sim_said)(int index) { return lp_words[index].said * 16 + lp_words[index].arg; }
+void EXPORT(sim_word)(int index) { word = (uint8_t)(index + 1); }
+void EXPORT(sim_nature)(int what) {
+    if (central.back.place == LP_ROOM && !lp_aquarium(&central)) { /* the button should show something */
+        lp_world_place(&central, LP_MEADOW);
+    }
+    (void)nature(&central, (uint8_t)what);
+}
+void EXPORT(sim_ground)(int ground) {
+    central.ground = (uint8_t)ground;
+    central.ground_t = 600;
+}
 /* the encoders on the adjust layer */
 void EXPORT(sim_dial)(int dx, int dy) {
     dial_x += dx;
@@ -158,6 +185,11 @@ void EXPORT(sim_tick)(int keys_left, int keys_right, int enters, int backspaces,
     in.steer = (uint8_t)steer;
     in.stroke = (flags & 16) != 0;
     in.work = work;
+    in.word = word;
+    in.arrow = arrow;
+    in.beat = beat;
+    word = arrow = 0;
+    beat = false;
     in.dial_x = (int8_t)dial_x;
     in.dial_y = (int8_t)dial_y;
     work = 0;

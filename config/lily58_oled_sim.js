@@ -16,7 +16,23 @@ const playCommands = [["Füttern", 11], ["Streicheln", 12], ["Ball", 13], ["Spie
 const STROKE = 12;
 /* what the pets notice of your work, see enum lp_work */
 const workCommands = [["Strg+S", 0], ["Strg+Z", 1], ["Strg+C", 2], ["Strg+X", 3], ["Strg+V", 4], ["Druck", 5],
-  ["Lauter", 6], ["Leiser", 7], ["Stumm", 8], ["Musik", 9], ["Feststelltaste", 10]];
+  ["Lauter", 6], ["Leiser", 7], ["Stumm", 8], ["Musik", 9], ["Feststelltaste", 10], ["Strg+Y", 11], ["Strg+F", 12],
+  ["Strg+A", 13], ["Strg+N", 14], ["Strg+W", 15], ["Strg+P", 16], ["Strg+Enter", 17], ["Alt+Tab", 18], ["Win+L", 19],
+  ["Win+D", 20], ["Strg +", 21], ["Strg −", 22], ["Esc", 23]];
+const natureCommands = [["Blitzschlag", 0], ["Erdbeben", 1], ["Sternschnuppen", 2], ["Polarlicht", 3], ["Wirbelwind", 4]];
+/* what the keyboard would send for a key of this PC: HID code and modifiers */
+const hidSigns = { " ": [0x2C], ".": [0x37], ",": [0x36], "-": [0x2D], "!": [0x1E, 2], "?": [0x38, 2], ":": [0x33, 2], ";": [0x33],
+  "(": [0x26, 2], ")": [0x27, 2], "<": [0x36, 2], "ä": [0x14, 0x40], "ö": [0x13, 0x40], "ü": [0x1C, 0x40], "ß": [0x16, 0x40] };
+const hidKeys = { Enter: 0x28, Escape: 0x29, Backspace: 0x2A, Tab: 0x2B, CapsLock: 0x39, F4: 0x3D, PrintScreen: 0x46, Delete: 0x4C };
+function hid(event) {
+  const held = (event.ctrlKey && !event.getModifierState("AltGraph") ? 1 : 0) | (event.altKey && !event.ctrlKey ? 4 : 0) | (event.metaKey ? 8 : 0);
+  const key = event.key.toLowerCase(), shift = event.shiftKey ? 2 : 0;
+  if (event.key in hidKeys) return [hidKeys[event.key], held | shift];
+  if (key in hidSigns) return [hidSigns[key][0], held | (hidSigns[key][1] ?? 0)];
+  if (/^[a-z]$/.test(key)) return [0x04 + key.charCodeAt(0) - 97, held | shift];
+  if (/^[0-9]$/.test(key)) return [key === "0" ? 0x27 : 0x1D + Number(key), held];
+  return null;
+}
 const laserCommands = [["◀", 20], ["▲", 18], ["▼", 19], ["▶", 21]];
 const laserKeys = { ArrowUp: 18, ArrowDown: 19, ArrowLeft: 20, ArrowRight: 21 };
 const actionNames = ["schaut", "läuft", "rennt", "sitzt", "putzt sich", "schläft", "wacht auf", "gähnt",
@@ -26,9 +42,9 @@ const actionNames = ["schaut", "läuft", "rennt", "sitzt", "putzt sich", "schlä
 const places = ["Wiese", "Strand", "Wald", "Wohnzimmer"];
 /* the betta's tank by the position of the camera */
 const waterAt = cam => cam < 64 ? "Wasserpflanzen" : cam < 128 ? "Riff" : "Wrack";
-const weathers = ["klar", "Regen", "Schnee", "Wind", "Gewitter", "Regenbogen"];
+const weathers = ["klar", "Regen", "Schnee", "Wind", "Gewitter", "Regenbogen", "Nebel"];
 const visitors = ["", "Igel", "Entenfamilie", "Maulwurf", "Gespenst", "UFO", "Schnecke", "Sternschnuppe",
-  "Heißluftballon", "Vogelschwarm", "Eisenbahn", "Fischschwarm", "Schildkröte", "U-Boot"];
+  "Heißluftballon", "Vogelschwarm", "Eisenbahn", "Fischschwarm", "Schildkröte", "U-Boot", "Papierflieger", "Wirbelwind"];
 const SLEEPING = 5, TYPING = 13;
 const leftHand = new Set(["Escape", "Backquote", "Tab", "CapsLock", "ShiftLeft", "ControlLeft", "AltLeft",
   "MetaLeft", "Space", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "KeyQ", "KeyW", "KeyE", "KeyR",
@@ -177,6 +193,13 @@ workCommands.forEach(([label, bit]) => {
     updateOleds();
   });
 });
+natureCommands.forEach(([label, what]) => {
+  addButton("nature-actions", label, "action").addEventListener("click", () => {
+    pet.sim_nature(what);
+    step();
+    updateOleds();
+  });
+});
 document.getElementById("garden-level").addEventListener("change", event => {
   pet.sim_typed(Number(event.target.value));
 });
@@ -215,6 +238,8 @@ document.addEventListener("keydown", event => {
     return;
   }
   if (event.code === "Space" && event.target.tagName !== "BUTTON") event.preventDefault();
+  const sent = hid(event);
+  if (sent) pet.sim_key(7, ...sent);
   if (event.key === "Enter") pressed.enter++;
   if (event.key === "Backspace") pressed.back++;
   pressed[leftHand.has(event.code) ? "left" : "right"]++;
@@ -267,6 +292,16 @@ function selfTest() {
     run(60);
     worlds = worlds && lit(0) > 20 && lit(1) > 20 && pet.sim_back(0, 0) === i % 4 && pet.sim_back(1, 0) === i % 4;
   }
+  /* every word and every natural event */
+  for (let i = 0; i < 5; i++) {
+    pet.sim_nature(i);
+    run(40);
+  }
+  for (let i = 0; pet.sim_letter(i, 0) > 0; i++) {
+    pet.sim_word(i);
+    run(3);
+  }
+  run(200);
   /* an outing through the whole map, and a swim through the tank */
   const wetNow = petsOn(0).some(slot => pet.sim_species(0, slot) === 11);
   if (wetNow) pet.sim_command(23);

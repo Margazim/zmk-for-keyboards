@@ -71,33 +71,74 @@ Ein Druck holt das Tier dazu, ein zweiter schickt es wieder heim. Beim vierten T
 - **Freundschaften:** Wer oft miteinander spielt, mag sich mehr, kuschelt häufiger und teilt sich ein Bett. Rivalen wie Katze und Hund laufen lieber um die Wette.
 - **Ausflüge:** Haus, Wiese, Wald und Strand liegen nebeneinander auf einer Karte. Etwa alle zehn bis sechzehn Minuten bricht die Gruppe gemeinsam auf, und die Kamera geht mit: durch die Haustür, am Gartenzaun und am Wegweiser vorbei bis zu den Dünen. Oft trödelt einer und muss hinterherrennen. Bei Regen und Gewitter gehen sie manchmal nach Hause. Drückst du unterwegs eine Taste, führen sie das nach der Ankunft aus.
 - **Großes Becken:** Der Betta hat vier Fensterbreiten Platz, mit Wasserpflanzen, einem Felsbogen im Riff und einem Wrack. Die Kamera folgt ihm. Mit dem Laserpunkt am Bildrand lockst du ihn weiter.
-- **Wetter:** Regen (mit Regenschirmen und Pfützen), Schnee (mit Schneemann), Wind, Gewitter und Regenbogen. Im Wohnzimmer sieht man es durchs Fenster.
+- **Wetter:** Regen (mit Regenschirmen), Schnee (mit Schneemann), Wind, Gewitter, Nebel und Regenbogen. Im Wohnzimmer sieht man es durchs Fenster.
+- **Die Landschaft macht mit:** Schnee deckt Hügel, Tannen und Beete Schicht für Schicht zu und taut langsam. Regen hinterlässt Pfützen und lässt im Wald Pilze sprießen. Bei Sturm schlagen am Strand hohe Wellen, und nachts schließen sich die Blumen.
+- **Naturereignisse:** Selten schlägt ein Blitz in einen Busch ein, und alle löschen ihn mit Eimern; danach wächst dort etwas Neues. Dazu Wirbelwind (wer hineingerät, fliegt eine Runde mit), leichtes Erdbeben, Sternschnuppenregen und über Schnee das Polarlicht.
 - **Tag und Nacht:** Ein Tag dauert etwa eine Stunde Nutzung. Die Tastatur hat keine Uhr und beginnt nach dem Einschalten am Morgen.
 - **Besucher:** Igel, Entenfamilie, Maulwurf, Gespenst, UFO, Schnecke, Sternschnuppe, Ballon, Vögel und Eisenbahn; unter Wasser Fischschwarm, Schildkröte und U-Boot.
 - **Keine Wiederholungen:** Was lange nicht zu sehen war, kommt bevorzugt dran.
-- **Nickerchen:** Ein müdes Tier schläft kurz und ist danach wieder fit. Die anderen spielen weiter.
-- **Nach 5 Minuten ohne Taste** gehen alle ins Bett. Jede Taste weckt sie, außer du hast sie mit `[` schlafen geschickt. Nach 20 Minuten Ruhe schaltet die Tastatur die Displays ab.
+- **Betten** stehen nur im Haus. Wird ein Tier unterwegs müde, macht es ein Nickerchen auf der Wiese, und öfter gehen dann alle heim.
+- **Nach 5 Minuten ohne Taste** gehen alle gemeinsam nach Hause ins Bett. Jede Taste weckt sie, außer du hast sie mit `[` schlafen geschickt. Nach 20 Minuten Ruhe schaltet die Tastatur die Displays ab.
 
-### Sie reagieren auf deine Arbeit
+### Sie reagieren auf deine Tasten
 
-| Du machst | Die Tiere |
+**Kürzel**
+
+| Du drückst | Die Tiere |
 | --- | --- |
-| lostippen | eines tippt 30 Sekunden mit; danach erst wieder nach 30 Sekunden Pause |
-| Enter / mehrmals Backspace | kleiner Sprung / Schweißtropfen beim mittippenden Tier |
-| sehr schnell tippen | Wettrennen |
 | Strg+S | legen eine Münze in die Schatztruhe |
-| Strg+Z | laufen rückwärts |
+| Strg+Z / Strg+Y | laufen rückwärts / im Zeitraffer |
 | Strg+C, Strg+V | ein Doppelgänger taucht auf |
 | Strg+X | weg, und woanders wieder da |
-| Druck, Win+Shift+S | posieren im Sucher |
-| lauter | tanzen; viel lauter: Ohren zu |
-| stumm | „psst“ |
-| Play, nächster Titel | tanzen mit Kopfhörern |
-| Feststelltaste | rufen durchs Megafon |
-| etwa 50 Minuten ohne echte Pause arbeiten | strecken sich: Zeit für eine Pause |
+| Strg+A | alle werden markiert und hüpfen |
+| Strg+F | eines sucht mit der Lupe und findet etwas |
+| Strg+N, Strg+T | ein Ei erscheint, und ein Küken schlüpft |
+| Strg+W, Alt+F4 | eines versteckt sich |
+| Strg+P, Druck, Win+Shift+S | Porträt aus dem Drucker / posieren im Sucher |
+| Strg+Enter | ein Papierflieger fliegt los |
+| Alt+Tab, Strg+Tab | alle tauschen die Plätze |
+| Strg und + / − | eines drückt die Nase an die Scheibe / alle werden winzig |
+| Win+D | alle verstecken sich |
+| Win+L | alle gehen nach Hause ins Bett, die nächste Taste weckt sie |
+| lauter, leiser, stumm, Play | tanzen, faulenzen, „psst“, Kopfhörer; viel zu laut: Ohren zu |
+| Feststelltaste / Esc | rufen durchs Megafon / erstarren ertappt |
+
+**Zeichen und Rhythmus**
+
+| Du tippst | Die Tiere |
+| --- | --- |
+| los | eines tippt 30 Sekunden mit; danach erst wieder nach 30 Sekunden Pause |
+| `!` / `?` | hüpft / grübelt |
+| `:)` `:D` `<3` / `:(` | freuen sich, lachen, Herzen / eines kommt dich trösten |
+| sechs Ziffern am Stück | eines setzt die Brille auf und rechnet |
+| dieselbe Taste immer wieder | hüpft im Takt, bis ihm schwindlig wird |
+| Pfeiltasten | schauen mit; fünfmal dieselbe Richtung: eines läuft dorthin |
+| sehr schnell | Wettrennen |
+| lange am Stück, dann Pause | Applaus |
+| jeden 1.000. Anschlag | kurze Feier |
+| viele Tasten auf einmal | Erdbeben |
+| Enter / mehrmals Backspace | kleiner Sprung / Schweißtropfen beim mittippenden Tier |
+| etwa 50 Minuten ohne echte Pause | strecken sich: Zeit für eine Pause |
 | 2,5 Minuten nichts | eines kommt an die Scheibe und winkt |
 
-Die Tastatur erkennt dabei nur einzelne Tasten. Gespeichert wird die Zahl der Anschläge, nie der Text.
+**Wörter** (fast 150, hier eine Auswahl)
+
+| Wort | Wirkung |
+| --- | --- |
+| Katze, Hund, Hase … | das Tier freut sich über seinen Namen; ist noch Platz, kommt es vorbei |
+| hallo, moin, tschüss / danke, Liebe | winken / Herzen |
+| haha, lol / super, geschafft | lachen / jubeln |
+| Mist, traurig, Stress | eines bringt dir eine Blume |
+| Pizza, Hunger / Kaffee, Tee | fressen / eine Tasse, danach hellwach |
+| Party, Feierabend, Freitag / Geburtstag | tanzen / mit Partyhüten |
+| Regen, Schnee, Sonne, Nebel, Nacht | Wetter und Tageszeit ändern sich |
+| Strand, Wald, Wiese, Zuhause, Urlaub | sie brechen dorthin auf |
+| UFO, Geist, Zug, Igel, Ballon, Mail | der passende Besuch kommt |
+| Bug, Fehler | alle jagen den Käfer |
+| Meeting, Chef | alle sitzen da und sehen wichtig aus |
+| Blitz, Tornado, Polarlicht, Erdbeben | das Naturereignis |
+
+Ein Wort zählt, wenn danach ein Leerzeichen oder Satzzeichen kommt („Hundert“ ruft also keinen Hund), und jede Wortgruppe höchstens einmal pro Minute. **Gespeichert wird nichts davon:** Zu jedem Wort der Liste gibt es nur einen Zähler, wie viele Buchstaben gerade passen. Auf Dauer bleibt allein die Zahl der Anschläge. Die Liste steht in `config/src/lily58_pet_keys.c` und lässt sich dort erweitern.
 
 ### Wachsen und Sammeln
 
@@ -126,6 +167,7 @@ Die linke Hälfte berechnet die Welt, die rechte zeichnet sie nur. Ohne Split-Ve
 | Was | Wo |
 | --- | --- |
 | Verhalten der Tiere; Charakter in der Tabelle `TRAITS` | `config/src/lily58_pet.c` |
+| Wörter, Kürzel und Zeichen | `config/src/lily58_pet_keys.c` |
 | Wetter, Tageszeit und Besucher | `config/src/lily58_pet_world.c` |
 | Kamera (`camera_step`) und Ausflüge (`trip_step`) | `config/src/lily58_pet.c` |
 | Lage der Orte auf der Karte, Größe des Beckens | `config/src/lily58_pet_internal.h` |

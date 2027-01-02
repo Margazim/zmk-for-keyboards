@@ -244,9 +244,10 @@
       </div>
       <div class="actions" id="pet-actions" role="group" aria-label="Mit den Tieren spielen"></div>
       <div class="actions" id="work-actions" role="group" aria-label="Reaktionen auf Tastenk&uuml;rzel"></div>
+      <div class="actions" id="nature-actions" role="group" aria-label="Naturereignisse"></div>
       <div class="sim-options" aria-label="Welt einstellen">
         <label>Ort <select id="world-place"><option value="0">Wiese</option><option value="1">Strand</option><option value="2">Wald</option><option value="3">Wohnzimmer</option></select></label>
-        <label>Wetter <select id="world-weather"><option value="0">klar</option><option value="1">Regen</option><option value="2">Schnee</option><option value="3">Wind</option><option value="4">Gewitter</option><option value="5">Regenbogen</option></select></label>
+        <label>Wetter <select id="world-weather"><option value="0">klar</option><option value="1">Regen</option><option value="2">Schnee</option><option value="3">Wind</option><option value="4">Gewitter</option><option value="5">Regenbogen</option><option value="6">Nebel</option></select></label>
         <label>Zeit <select id="world-hour"><option value="2">Morgen</option><option value="20" selected>Tag</option><option value="40">Abend</option><option value="50">Nacht</option></select></label>
         <label>Getippt <select id="garden-level"><option value="0">0</option><option value="2000">2.000</option><option value="12000">12.000</option><option value="40000">40.000</option><option value="160000">160.000</option></select></label>
       </div>
@@ -263,6 +264,7 @@
         <label for="battery-level">Akku <input id="battery-level" type="range" min="0" max="100" value="78"><output id="battery-value">78%</output></label>
       </div>
       <p class="pet-bars" id="pet-stats" aria-live="polite">&hellip;</p>
+      <p class="small">Du kannst hier auf deiner Tastatur tippen: Die Tiere h&ouml;ren auf W&ouml;rter wie <strong>danke</strong>, <strong>Kaffee</strong>, <strong>Strand</strong> oder <strong>Regen</strong> und auf ihre Namen.</p>
       <p class="small">Die Vorschau f&uuml;hrt denselben Code wie die Firmware aus (src/lily58_pet*.c als WebAssembly). Du kannst auf deiner Tastatur tippen: Wenn du anf&auml;ngst, tippt ein Tier 30 Sekunden mit und spielt dann wieder; erst nach 30 Sekunden Pause macht es erneut mit. Die Pfeiltasten (oder die Pfeil-Kn&ouml;pfe, gehalten) lenken den Laserpunkt. Nach 5 Minuten ohne Eingabe gehen alle schlafen. Der Status-Bildschirm ist nur angen&auml;hert.</p>
     </div>
   </section>

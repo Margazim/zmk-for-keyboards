@@ -68,6 +68,7 @@ static inline void toy_spot(int slot, uint8_t side, bool linked, int *x, int *y)
     }
 }
 
+/* The beds stand in the house, and nowhere else. */
 static inline void bed_spot(int slot, uint8_t side, bool linked, int *x, int *y) {
     if (linked) {
         *x = slot == 1 ? 16 : LP_SCREEN_W + 16;
@@ -101,6 +102,9 @@ static inline int lp_tank_leaf(int i) { return i == 0 ? 48 : 160; }
 /* ---------- the world, lily58_pet_world.c ---------- */
 
 bool lp_aquarium(const struct lp_game *g);
+static inline bool lp_blazing(const struct lp_game *g) {
+    return g->back.mark >= LP_BLAZE_1 && g->back.mark <= LP_BLAZE_3;
+}
 uint16_t lp_visit_length(uint8_t visitor);
 /* Where a visitor is t ticks after it arrived; x may be off screen. */
 void lp_visit_spot(uint8_t visitor, int t, int aim, int *x, int *y);
