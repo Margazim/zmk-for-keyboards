@@ -1665,14 +1665,15 @@ static void draw_fx(struct canvas *c, const struct lp_fx *fx) {
 /* ---------- a whole frame ---------- */
 
 /* =========================================================================
- *  The betta: a male with flowing fins, drawn point by point so that they can
- *  ripple. It lives alone in its own water landscape.
+ *  The betta: a halfmoon male. Its fins are fans of rays that fork towards a
+ *  ruffled rim, drawn point by point so that they can open, close and ripple.
+ *  It lives alone in its own water landscape.
  * ========================================================================= */
 
 #define FW 32
-#define FH 40
+#define FH 44
 #define FX0 19 /* body centre inside the buffer; the fish faces right */
-#define FY0 20
+#define FY0 22
 
 static uint8_t fish[FH][FW];
 
@@ -1744,53 +1745,89 @@ static void add_fin(void) {
     }
 }
 
-/* spread: how far the fins are opened, in percent */
-static void betta_fins(uint32_t phase, int spread, bool wave) {
-    /* tail: a rounded half moon on a narrow stem, ribbed like a fan */
-    static const uint8_t tail[13] = {2, 3, 4, 6, 7, 8, 9, 10, 11, 11, 10, 8, 5};
-    for (int d = 0; d < 13; d++) {
-        int x = -6 - d, h = tail[d] * spread / 100;
-        int w = wave ? circ_x((int)phase - d, 3) * d / 12 : 0;
-        for (int y = -h; y <= h; y++) {
-            bool rib = d < 2;
-            for (int k = -3; k <= 3; k++) {
-                rib |= y == k * h / 3;
+/* Sine of 0..90 degrees in 32 steps, times 127. A full turn has 128 steps,
+ * counted from straight ahead (the mouth) over the back to the tail. */
+static const int8_t SINE[33] = {0,  6,  12, 19,  25,  31,  37,  43,  49,  54,  60,
+                                65, 71, 76, 81,  85,  90,  94,  98,  102, 106, 109,
+                                112, 115, 117, 120, 122, 123, 125, 126, 126, 127, 127};
+
+static int sine(int a) {
+    a &= 127;
+    int k = a & 63;
+    int v = SINE[k <= 32 ? k : 64 - k];
+    return a < 64 ? v : -v;
+}
+
+/* A fan of rays. It is rooted on the line from (x0, y0) to (x1, y1), its first
+ * ray points in direction from, the last one in direction to. */
+struct fan {
+    int8_t x0, y0, x1, y1;
+    int16_t from, to;
+    uint8_t length[5]; /* of the rays, evenly spaced from first to last */
+    uint8_t rays;
+};
+
+#define FAN_STEPS 64
+
+static void fan(const struct fan *f, int length, uint32_t phase, int sway, bool ruffled) {
+    for (int pass = 0; pass < 2; pass++) { /* the skin first, then the rays on top */
+        for (int i = 0; i <= FAN_STEPS; i++) {
+            int ray = i * (f->rays - 1) * 2; /* every other one only begins half way */
+            int near = (ray + FAN_STEPS / 2) / FAN_STEPS;
+            int off = ray - near * FAN_STEPS;
+            bool on_ray = off >= 1 - f->rays && off < f->rays - 1; /* one step wide */
+            if (pass == 1 && !on_ray) {
+                continue;
             }
-            wput(x, y + w, rib);
+            int k = i * 4 / FAN_STEPS, part_ = i * 4 - k * FAN_STEPS;
+            int tip = f->length[k] * 16;
+            if (k < 4) {
+                tip += (f->length[k + 1] - f->length[k]) * 16 * part_ / FAN_STEPS;
+            }
+            tip = tip * length / 100;
+            if (ruffled) { /* the rim rises at every ray and runs along the fin */
+                tip += circ_x(near * 8 + (int)phase, 14);
+            }
+            int a = f->from + (f->to - f->from) * i / FAN_STEPS;
+            int dx = sine(a + 32), dy = -sine(a);
+            int rx = f->x0 * 16 + (f->x1 - f->x0) * 16 * i / FAN_STEPS;
+            int ry = f->y0 * 16 + (f->y1 - f->y0) * 16 * i / FAN_STEPS;
+            for (int r = pass == 0 ? 0 : (near & 1) ? tip * 5 / 8 : 48; r <= tip; r += 8) {
+                int bend = circ_x((int)phase - r / 32, sway) * r / 16; /* more at the rim */
+                int x = rx + r * dx / 127 + (dy * bend) / 2032;
+                int y = ry + r * dy / 127 + (dx * bend) / 2032;
+                wput((x + 8 + 1024) / 16 - 64, (y + 8 + 1024) / 16 - 64, pass == 1);
+            }
         }
     }
     add_fin();
+}
 
-    /* back fin: a flag swept up and back */
-    static const int8_t flag_top[17] = {-13, -15, -17, -17, -17, -16, -15, -14, -13,
-                                        -12, -11, -10, -9,  -8,  -7,  -6,  -5};
-    static const int8_t flag_low[17] = {-12, -12, -12, -12, -11, -10, -9, -8, -7,
-                                        -6,  -5,  -4,  -4,  -4,  -4,  -4, -4};
-    for (int i = 0; i < 17; i++) {
-        int x = i - 13;
-        int w = wave && x < -4 ? circ_x((int)phase - x, 3) * (-4 - x) / 11 : 0;
-        for (int y = flag_top[i] * spread / 100; y <= flag_low[i] * spread / 100; y++) {
-            wput(x, y + w, (x - y + 60) % 3 == 0);
-        }
-    }
-    add_fin();
+enum fins { FINS_OPEN, FINS_FLARED, FINS_TRAILING, FINS_FOLDED };
 
-    /* belly fin: long and deep */
-    static const int8_t veil_end[17] = {14, 16, 17, 18, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 5};
-    static const int8_t veil_top[17] = {13, 13, 13, 12, 11, 10, 8, 6, 4, 3, 3, 3, 3, 3, 3, 3, 4};
-    for (int i = 0; i < 17; i++) {
-        int x = i - 12;
-        int w = wave && x < -3 ? circ_x((int)phase - x + 5, 3) * (-3 - x) / 11 : 0;
-        for (int y = veil_top[i] * spread / 100; y <= veil_end[i] * spread / 100; y++) {
-            wput(x, y + w, (x + y + 60) % 3 == 0);
-        }
-    }
-    add_fin();
+static void betta_fins(uint32_t phase, enum fins how) {
+    /* how far the tail opens to either side, in steps of a 128th turn */
+    static const uint8_t half_moon[] = {
+        [FINS_OPEN] = 32, [FINS_FLARED] = 36, [FINS_TRAILING] = 26, [FINS_FOLDED] = 17};
+    static const uint8_t length[] = {
+        [FINS_OPEN] = 100, [FINS_FLARED] = 104, [FINS_TRAILING] = 100, [FINS_FOLDED] = 82};
+    bool moving = how == FINS_OPEN || how == FINS_TRAILING;
+    int sway = how == FINS_FOLDED ? 0 : moving ? 24 : 8;
+    int lean = how == FINS_TRAILING ? 6 : how == FINS_FOLDED ? 12 : 0; /* towards the tail */
+
+    struct fan tail = {-5, -2, -5, 2, (int16_t)(64 - half_moon[how]), (int16_t)(64 + half_moon[how]),
+                       {16, 15, 12, 15, 16}, 7};
+    struct fan back = {4, -4, -6, -3, (int16_t)(29 + lean), (int16_t)(38 + lean), {7, 12, 15, 17, 15}, 4};
+    struct fan belly = {5, 4, -6, 2, (int16_t)(99 - lean), (int16_t)(90 - lean), {6, 12, 15, 16, 15}, 4};
+    fan(&tail, length[how], phase, sway, true);
+    fan(&back, length[how], phase + 5, sway / 2, true);
+    fan(&belly, length[how], phase + 9, sway / 2, true);
 
     /* two long ribbons under the chin */
+    int ribbon = how == FINS_FOLDED ? 7 : how == FINS_FLARED ? 12 : 11;
     for (int r = 0; r < 2; r++) {
-        for (int k = 0; k < 11 * spread / 100; k++) {
-            int x = 8 - 3 * r - k / 3 + (wave ? circ_x((int)phase - k + r * 5, 3) * k / 11 : 0);
+        for (int k = 0; k < ribbon; k++) {
+            int x = 8 - 2 * r - k / 4 + (moving ? circ_x((int)phase - k + r * 5, 2) * k / 11 : 0);
             fput(x + 1, 4 + k, DARK);
             fput(x - 1, 4 + k, DARK);
             fput(x, 4 + k, LIT);
@@ -1808,7 +1845,10 @@ static void draw_betta(struct canvas *c, const struct lp_pose *s, uint32_t clock
             fish[y][x] = CLEAR;
         }
     }
-    betta_fins(swimming ? clock * 2 : clock, asleep ? 70 : flare ? 115 : 100, !asleep && !flare);
+    betta_fins(swimming ? clock * 2 : clock, asleep               ? FINS_FOLDED
+                                             : flare                ? FINS_FLARED
+                                             : s->action == LP_RUN ? FINS_TRAILING
+                                                                   : FINS_OPEN);
 
     if (flare) { /* the gill "beard" stands out */
         static const uint8_t beard[7] = {2, 4, 5, 5, 4, 3, 2};
@@ -1891,7 +1931,7 @@ static void draw_betta(struct canvas *c, const struct lp_pose *s, uint32_t clock
     int dir = s->facing == LP_LEFT ? -1 : 1;
     int bob = asleep ? 0 : (int)((clock / 8) & 1);
     int cx = s->x + 3 * dir;
-    int cy = iclamp(s->y - s->z - (asleep ? 13 : 16) - bob, 20, 106);
+    int cy = iclamp(s->y - s->z - (asleep ? 13 : 16) - bob, 22, 104);
     for (int y = 0; y < FH; y++) {
         for (int x = 0; x < FW; x++) {
             int lx = x - FX0, ly = y - FY0, sx = cx + dir * lx;
